@@ -70,12 +70,22 @@ export default async function SettingsPage() {
       ) : null}
 
       <section className="mt-16 border-t border-line pt-8">
-        <h2 className="eyebrow mb-3">저녁 알림</h2>
+        <h2 className="eyebrow mb-3">알림</h2>
         <p className="mb-6 max-w-xl text-sm text-muted">
-          매일 <span className="font-semibold text-ink">저녁 6시</span>에{" "}
-          <span className="font-semibold text-ink">&ldquo;내일은 뭐 입을까요?&rdquo;</span> 를 내일
-          날씨와 함께 보냅니다. 앱은 오후 5시부터 내일 예보를 보여주므로, 눌러서 들어가면 알림에
-          적힌 그 날씨가 그대로 떠 있습니다.
+          하루에 두 번, 기온과 함께 보냅니다.
+          <span className="mt-2 block">
+            <span className="font-semibold text-ink">저녁 6시</span> — &ldquo;내일은 뭐
+            입을까요?&rdquo; 앱도 오후 5시부터 내일 예보를 보여주므로, 눌러서 들어가면 알림에 적힌
+            그 날씨가 그대로 떠 있습니다.
+          </span>
+          <span className="mt-1 block">
+            <span className="font-semibold text-ink">아침 7시 20분</span> — &ldquo;오늘은 뭐
+            입을까요?&rdquo; 나서기 직전에 오늘 기온을 쥐여 주는 쪽입니다.
+          </span>
+          <span className="mt-2 block">
+            기온은 최고·최저가 아니라 <span className="font-medium text-ink">아침·낮·밤 체감</span>
+            으로 적습니다. 최저는 새벽 값이라 겪지 않는 시간이고, 최고는 오후 2~3시입니다.
+          </span>
           <span className="mt-2 block">
             알림 허락은 기기마다 따로입니다. 폰에서 켰다고 노트북에도 오지는 않습니다.
           </span>
@@ -92,7 +102,7 @@ export default async function SettingsPage() {
           <p className="rounded-xl bg-mist px-5 py-4 text-sm text-muted">
             서버에 알림 키(<code className="font-mono text-xs">VAPID_PUBLIC_KEY</code>,{" "}
             <code className="font-mono text-xs">VAPID_PRIVATE_KEY</code>)가 아직 없습니다.
-            README의 <span className="font-medium text-ink">저녁 알림</span> 항목을 참고하세요.
+            README의 <span className="font-medium text-ink">알림</span> 항목을 참고하세요.
           </p>
         )}
       </section>

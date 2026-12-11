@@ -9,8 +9,8 @@
       "schedule": "0 9 * * *"
     },
     {
-      "path": "/api/backup/daily",
-      "schedule": "40 18 * * *"
+      "path": "/api/push/morning",
+      "schedule": "20 22 * * *"
     }
   ]
 }

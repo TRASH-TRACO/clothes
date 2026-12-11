@@ -88,3 +88,19 @@ export function advice(gap: number | null): Advice | null {
   // 5도 아래는 하루 종일 비슷하다. 굳이 말할 게 없다.
   return null;
 }
+
+/**
+ * 일교차 한마디를 알림에 붙일지.
+ *
+ * 1단계("얇은 겉옷 하나")는 **뺀다.** 벌어진 폭만 보고 하는 말이라 아침이 -7°
+ * 인 날에도 나왔다 — 한 줄짜리 알림에서 그 말만 보면 얇게 입고 나선다.
+ * 2단계부터는 "더 챙겨라" 쪽이라 추운 날에도 틀리지 않는다.
+ *
+ * 화면 쪽(달력·홈)은 기온을 같이 보여주므로 1단계도 그대로 쓴다. 여기만 좁힌다.
+ */
+export const TIP_LEVEL = 2;
+
+export function messageTip(parts: DayParts): string | null {
+  const found = advice(swing(parts));
+  return found && found.level >= TIP_LEVEL ? found.text : null;
+}

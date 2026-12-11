@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { subscribePush, testPush, unsubscribePush } from "@/app/actions/push";
 
 /**
- * 저녁 알림을 이 기기에서 켤지.
+ * 하루 두 번 오는 알림을 이 기기에서 켤지.
  *
  * 알림 허락은 **기기마다** 따로다. 폰에서 켠다고 노트북에서도 오는 게 아니라서,
  * 켜져 있는지는 서버가 아니라 이 브라우저에 물어본다.
@@ -96,7 +96,7 @@ export function PushToggle({ publicKey }: { publicKey: string }) {
       }
       setEndpoint(subscription.endpoint);
       setState("on");
-      setMessage("이제 저녁 6시에 알려드릴게요. 아래에서 한 통 보내 확인해 보세요.");
+      setMessage("이제 저녁 6시와 아침 7시 20분에 알려드릴게요. 아래에서 한 통 보내 확인해 보세요.");
     } catch (cause) {
       setState("off");
       // **뭉뚱그리지 않는다.** 예전에는 전부 "켜지 못했습니다" 라고만 해서

@@ -102,7 +102,7 @@ export async function testPush(endpoint: string): Promise<{ ok: boolean; reason?
 
   const attempt = await tryPush(data, {
     title: "CLOSET",
-    body: "알림이 켜졌습니다. 저녁 6시에 내일 뭐 입을지 알려드릴게요.",
+    body: "알림이 켜졌습니다. 저녁엔 내일 기온, 아침엔 오늘 기온을 보내드릴게요.",
     url: "/",
     // 매일 오는 알림과 섞이지 않게 다른 이름을 쓴다
     tag: "closet-test",
