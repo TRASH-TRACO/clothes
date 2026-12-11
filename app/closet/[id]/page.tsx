@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { archiveItem, deleteItem, unarchiveItem } from "@/app/actions/items";
+import { unlinkItems } from "@/app/actions/item-links";
 import { ConfirmForm } from "@/components/confirm-form";
 import { ColorDot } from "@/components/color-dot";
 import { MeasurementGrid } from "@/components/measurement-grid";
@@ -10,7 +11,9 @@ import { PhotoCarousel } from "@/components/photo-carousel";
 import { CATEGORY_META } from "@/lib/categories";
 import { FIT_LABELS } from "@/lib/feedback";
 import { OutfitCard } from "@/components/outfit-card";
-import { getItem, getOutfitsWithItem } from "@/lib/data";
+import { ItemLinkPicker } from "@/components/item-links";
+import { ItemPhoto } from "@/components/item-photo";
+import { getItem, getItems, getLinkedItems, getOutfitsWithItem } from "@/lib/data";
 import { itemPhotos } from "@/lib/photos";
 
 export async function generateMetadata({ params }: PageProps<"/closet/[id]">): Promise<Metadata> {
@@ -24,7 +27,19 @@ export default async function ItemPage({ params }: PageProps<"/closet/[id]">) {
   const item = await getItem(id);
   if (!item) notFound();
 
-  const outfits = await getOutfitsWithItem(item.id);
+  const [outfits, linked] = await Promise.all([
+    getOutfitsWithItem(item.id),
+    getLinkedItems(item.id),
+  ]);
+
+  // 이을 수 있는 옷 = 내 옷장 전부 - 나 자신 - 이미 이어 둔 것
+  // (보관함도 넣는다. 안 입는 옷이어도 "그 옷엔 이게 어울렸다" 는 기록이다)
+  const linkedIdSet = new Set(linked.items.map((one) => one.id));
+  const candidates = linked.ready
+    ? (await getItems({ include: "all", sort: "name" })).filter(
+        (one) => one.id !== item.id && !linkedIdSet.has(one.id),
+      )
+    : [];
 
   return (
     <div className="mx-auto max-w-7xl px-6 py-12 lg:px-10">
@@ -136,6 +151,57 @@ export default async function ItemPage({ params }: PageProps<"/closet/[id]">) {
           </div>
         </div>
       </div>
+
+      {/* 잘 어울리는 옷. 한쪽에서만 이어도 양쪽에서 보인다 (schema.sql 21).
+          SQL 을 아직 안 돌렸으면 이 구역을 통째로 안 그린다 — 눌러 봐야 안 되는
+          단추를 보여줄 이유가 없다. */}
+      {linked.ready ? (
+        <section className="mt-16 border-t border-line pt-10">
+          <div className="mb-6 flex items-end justify-between gap-4">
+            <h2 className="display text-3xl sm:text-4xl">잘 어울리는 옷</h2>
+            {linked.items.length > 0 ? (
+              <p className="shrink-0 text-sm text-muted">{linked.items.length}개</p>
+            ) : null}
+          </div>
+
+          {linked.items.length > 0 ? (
+            <div className="mb-6 grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 lg:grid-cols-5">
+              {linked.items.map((other) => (
+                <div key={other.id}>
+                  <Link href={`/closet/${other.id}`} className="group block">
+                    <ItemPhoto
+                      path={other.photo_path}
+                      alt={other.name}
+                      category={other.category}
+                      className="aspect-square w-full rounded-xl"
+                      sizes="(max-width: 768px) 50vw, 20vw"
+                    />
+                    <p className="mt-2 truncate text-sm font-medium group-hover:underline">
+                      {other.name}
+                    </p>
+                  </Link>
+                  <form action={unlinkItems}>
+                    <input type="hidden" name="id" value={item.id} />
+                    <input type="hidden" name="other" value={other.id} />
+                    <button
+                      type="submit"
+                      className="mt-1 text-xs text-muted underline underline-offset-4 hover:text-accent"
+                    >
+                      끊기
+                    </button>
+                  </form>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="mb-6 text-sm text-muted">
+              이 옷과 같이 입기 좋은 옷을 이어 두면, 그 옷에서도 이 옷이 보입니다.
+            </p>
+          )}
+
+          <ItemLinkPicker itemId={item.id} candidates={candidates} />
+        </section>
+      ) : null}
 
       {outfits.length > 0 ? (
         <section className="mt-16 border-t border-line pt-10">

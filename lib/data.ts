@@ -4,6 +4,7 @@ import { cache } from "react";
 
 import { SLOT_ORDER, isCategory, type Category } from "./categories";
 import { isFelt, type Felt } from "./feedback";
+import { linkedIds, type LinkRow } from "./item-link";
 import { outfitTitle } from "./outfit-title";
 import { DEFAULT_PLACE, isPlace, roundPlace, type Place } from "./places";
 import { decryptSecret, hasAppSecret } from "./secret";
@@ -299,6 +300,39 @@ export type WearCandidate = {
 
 /** 몇 날까지 거슬러 볼지. 하루 한 줄이라 1년을 훌쩍 넘는다 */
 const POOL_DAYS = 400;
+
+/**
+ * 이 옷과 잘 어울린다고 이어 둔 옷들.
+ *
+ * 줄은 하나인데 양쪽을 다 뜻하므로 (supabase/schema.sql 21) 두 칸을 다 보고
+ * 찾는다. `ready` 는 테이블이 있는지다 — 아직 SQL 을 안 돌렸으면 이 구역을
+ * 통째로 숨겨서, 눌러 봐야 안 되는 단추를 안 보여준다.
+ */
+export const getLinkedItems = cache(
+  async (itemId: string): Promise<{ ready: boolean; rows: LinkRow[]; items: Item[] }> => {
+    if (!isSupabaseConfigured()) return { ready: false, rows: [], items: [] };
+    const supabase = await createClient();
+
+    const { data, error } = await supabase
+      .from("item_links")
+      .select("item_a, item_b")
+      .or(`item_a.eq.${itemId},item_b.eq.${itemId}`);
+
+    if (isMissingTable(error)) return { ready: false, rows: [], items: [] };
+    if (error) return { ready: true, rows: [], items: [] };
+
+    const rows = (data ?? []) as LinkRow[];
+    const ids = linkedIds(rows, itemId);
+    if (ids.length === 0) return { ready: true, rows, items: [] };
+
+    const { data: items } = await supabase.from("items").select("*").in("id", ids);
+    // 이어 둔 순서가 아니라 이름 순으로 보여준다. 목록이 들쭉날쭉하지 않게
+    const found = ((items ?? []) as Item[]).sort((one, other) =>
+      one.name.localeCompare(other.name, "ko"),
+    );
+    return { ready: true, rows, items: found };
+  },
+);
 
 export const getWearPool = cache(async (): Promise<WearCandidate[]> => {
   if (!isSupabaseConfigured()) return [];

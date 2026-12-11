@@ -567,3 +567,32 @@ create policy "backups are deletable by owner" on storage.objects
     bucket_id = 'backups'
     and (storage.foldername(name))[1] = auth.uid()::text
   );
+
+-- 21. 잘 어울리는 옷 ---------------------------------------------------
+-- "이 셔츠엔 저 바지" 를 옷끼리 이어 둔다.
+--
+-- **한 줄이 양쪽을 다 뜻한다.** A 에서 B 를 이으면 B 에서도 A 가 보여야 하는데,
+-- 줄을 두 개 넣으면 한쪽만 지워지는 날이 온다. 그래서 늘 **작은 id 를 왼쪽에**
+-- 두고 한 줄만 넣는다 (check 가 그걸 지킨다). 찾을 때는 양쪽 칸을 다 본다.
+--
+-- 짝이지 방향이 아니다 — 누가 먼저인지는 뜻이 없다.
+create table if not exists public.item_links (
+  user_id uuid not null references auth.users (id) on delete cascade,
+  item_a uuid not null references public.items (id) on delete cascade,
+  item_b uuid not null references public.items (id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (user_id, item_a, item_b),
+  -- 같은 옷끼리는 못 잇고, (a,b) 와 (b,a) 가 다른 줄이 될 수 없다
+  constraint item_links_ordered check (item_a < item_b)
+);
+
+-- 오른쪽 칸으로 찾는 경우를 위한 인덱스 (왼쪽은 기본키가 받는다)
+create index if not exists item_links_b_idx on public.item_links (user_id, item_b);
+
+alter table public.item_links enable row level security;
+
+drop policy if exists "item links are private" on public.item_links;
+create policy "item links are private" on public.item_links
+  for all to authenticated
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);

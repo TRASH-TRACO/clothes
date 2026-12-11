@@ -22,7 +22,7 @@ export function SiteFooter() {
             코디 만들기
           </Link>
           <Link href="/outfits" className="hover:text-paper">
-            저장한 코디
+            코디
           </Link>
           <Link href="/calendar" className="hover:text-paper">
             캘린더

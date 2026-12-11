@@ -59,10 +59,9 @@ export const metadata: Metadata = {
      * 그래서 아이폰 세로 크기를 다 적어 둔다. "확대 보기"를 켜면 같은 기기가 다른
      * 크기를 말하므로 그 크기도 넣는다. 그림은 bin/make-splash.mjs 로 만든다.
      *
-     * 그림은 흰 바탕뿐이고 로고가 없다. 크기가 안 맞으면 iOS 가 왼쪽 위에 맞춰
-     * 까는데, 화면보다 큰 그림이면 한가운데 있던 로고가 오른쪽 아래로 밀렸다가
-     * 아래 #boot 가 뜰 때 가운데로 툭 튄다. 그래서 로고는 화면 크기를 알고 그리는
-     * #boot 한 곳에서만 띄운다.
+     * **그림은 흰 바탕뿐이고 로고가 없다.** 까만 화면이 번쩍이는 것만 막으면 된다.
+     * 로고를 그리던 화면(#boot)은 걷어냈다 — 앱이 준비돼도 1초를 덮고 있어서
+     * 켜는 게 느려 보였다.
      */
     startupImage: [
       // 16 Pro Max, 17 Pro Max
@@ -132,27 +131,6 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${inter.variable} ${anton.variable} ${blackHanSans.variable} h-full`}
     >
       <body className="flex min-h-full flex-col bg-paper text-ink">
-        {/* 홈 화면에서 띄웠는지만 본다 (아래 #boot 를 보일지 정한다).
-            첫 페인트 전에 돌아야 하므로 인라인. */}
-        <script
-          dangerouslySetInnerHTML={{
-            __html:
-              'try{if(navigator.standalone===true||' +
-              'matchMedia("(display-mode: standalone)").matches)' +
-              'document.documentElement.setAttribute("data-standalone","")}catch(e){}',
-          }}
-        />
-
-        {/* 켤 때 잠깐 덮는 화면.
-            iOS 가 startupImage 를 아이콘 만들 때 한 번 읽고 보관해서, 이미 홈 화면에
-            있는 아이콘은 지웠다 다시 담기 전까지 그림이 안 바뀐다. 그래서 시작 화면을
-            앱 안에도 한 벌 둔다. 이건 HTML 에 들어 있으니 재설치와 상관없이 뜬다.
-            없애는 건 CSS 애니메이션이라 (globals.css) 자바스크립트가 죽어도 걷힌다. */}
-        <div id="boot" aria-hidden="true">
-          {/* next/image 는 자바스크립트를 기다리므로 여기서는 맨 img 를 쓴다 */}
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/icon-512.png" alt="" width={512} height={512} />
-        </div>
         <SiteHeader />
         <main className="flex-1">{isSupabaseConfigured() ? children : <SetupNotice />}</main>
         <SiteFooter />
