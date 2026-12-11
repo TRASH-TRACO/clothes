@@ -64,12 +64,11 @@ export async function runPush(supabase: Admin, kind: Kind): Promise<PushRun> {
       day
         ? {
             placeName: place.name,
-            // 최고·최저가 아니라 아침·낮·밤 체감이다. 앱 화면이 이미 이 셋으로
-            // 말하므로, 눌러서 들어가면 알림에 적힌 숫자가 그대로 보인다.
-            morning: day.morning,
-            day: day.day,
-            night: day.night,
+            high: day.high,
+            low: day.low,
             label: weatherLabel(day.code),
+            // 최고·최저만으로는 아침에 뭘 걸칠지가 안 나온다. 일교차가 크면
+            // 그 한 줄이 그 자리를 메운다 (아침·낮으로 잰다 — lib/day-parts.ts).
             tip: messageTip(day),
           }
         : null,

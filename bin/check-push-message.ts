@@ -7,9 +7,8 @@ import { dayMessage } from "../lib/push-message.ts";
 
 const seoul = {
   placeName: "서울",
-  morning: -5.6,
-  day: -4.2,
-  night: -7.2,
+  high: -1.4,
+  low: -7.2,
   label: "흐림",
   tip: null,
 };
@@ -19,27 +18,13 @@ const today = dayMessage("today", seoul, "2026-09-14");
 const swing = dayMessage("tomorrow", { ...seoul, tip: "겉옷 꼭 — 아침에 추워요" }, "2026-09-14");
 const partial = dayMessage(
   "tomorrow",
-  {
-    placeName: "부산",
-    morning: 21,
-    day: null,
-    night: null,
-    label: null,
-    tip: null,
-  },
+  { placeName: "부산", high: 21, low: null, label: null, tip: null },
   "2026-09-14",
 );
 const none = dayMessage("tomorrow", null, "2026-09-14");
 const empty = dayMessage(
   "tomorrow",
-  {
-    placeName: "서울",
-    morning: null,
-    day: null,
-    night: null,
-    label: null,
-    tip: null,
-  },
+  { placeName: "서울", high: null, low: null, label: null, tip: null },
   "2026-09-14",
 );
 
@@ -49,20 +34,20 @@ const checks: [string, boolean][] = [
   ["아침은 오늘을 묻는다", today.title === "오늘은 뭐 입을까요?"],
 
   // 몸말 — 최고·최저가 아니라 아침·낮·밤 체감이다
-  ["지역·세 토막·날씨가 한 줄에 든다", full.body === "서울 · 아침 -6° 낮 -4° 밤 -7° 흐림"],
-  ["기온은 반올림한다", full.body.includes("-6°") && full.body.includes("-4°")],
-  ["최고·최저라는 말은 안 쓴다", !full.body.includes("최고") && !full.body.includes("최저")],
+  ["지역·최고·최저·날씨가 한 줄에 든다", full.body === "서울 · 최고 -1° 최저 -7° 흐림"],
+  ["기온은 반올림한다", full.body.includes("-1°") && full.body.includes("-7°")],
+  ["익숙한 눈금을 쓴다", full.body.includes("최고") && full.body.includes("최저")],
   ["아침 것도 같은 모양", today.body === full.body],
 
   // 일교차 한마디
   [
     "크게 벌어지면 둘째 줄에 붙는다",
-    swing.body === "서울 · 아침 -6° 낮 -4° 밤 -7° 흐림\n겉옷 꼭 — 아침에 추워요",
+    swing.body === "서울 · 최고 -1° 최저 -7° 흐림\n겉옷 꼭 — 아침에 추워요",
   ],
   ["없으면 한 줄로 끝난다", !full.body.includes("\n")],
 
   // 빠진 값
-  ["없는 값은 자리를 안 차지한다", partial.body === "부산 · 아침 21°"],
+  ["없는 값은 자리를 안 차지한다", partial.body === "부산 · 최고 21°"],
   ["날씨를 못 받아도 할 말은 한다", none.body === "내일 입을 옷을 미리 생각해두세요."],
   [
     "아침은 아침 말로 한다",

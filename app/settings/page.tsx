@@ -83,8 +83,8 @@ export default async function SettingsPage() {
             입을까요?&rdquo; 나서기 직전에 오늘 기온을 쥐여 주는 쪽입니다.
           </span>
           <span className="mt-2 block">
-            기온은 최고·최저가 아니라 <span className="font-medium text-ink">아침·낮·밤 체감</span>
-            으로 적습니다. 최저는 새벽 값이라 겪지 않는 시간이고, 최고는 오후 2~3시입니다.
+            일교차가 크면 <span className="font-medium text-ink">&ldquo;겉옷 꼭&rdquo;</span> 같은
+            한마디가 한 줄 더 붙습니다. 아침·낮·밤 체감은 눌러서 들어간 화면에 있습니다.
           </span>
           <span className="mt-2 block">
             알림 허락은 기기마다 따로입니다. 폰에서 켰다고 노트북에도 오지는 않습니다.
