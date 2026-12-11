@@ -596,3 +596,13 @@ create policy "item links are private" on public.item_links
   for all to authenticated
   using (auth.uid() = user_id)
   with check (auth.uid() = user_id);
+
+-- 22. 프로필 (닉네임·사진) --------------------------------------------
+-- 헤더 오른쪽 위 단추에 쓴다. 눌러서 설정·로그아웃을 연다.
+--
+-- 이메일/비밀번호로 로그인하므로 이름도 사진도 받아 둔 게 없다.
+-- 안 정했으면 이메일 앞부분(@ 앞)을 이름 대신 쓰고, 사진 대신 첫 글자를 그린다.
+alter table public.user_settings
+  add column if not exists nickname text check (nickname is null or char_length(nickname) between 1 and 20),
+  -- 옷 사진과 같은 버킷·같은 규칙 (<user_id>/<uuid>.jpg)
+  add column if not exists avatar_path text;

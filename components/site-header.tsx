@@ -1,13 +1,14 @@
 import Link from "next/link";
 
-import { signOut } from "@/app/actions/auth";
 import { AppRefresh } from "@/components/app-refresh";
 import { NavLinks } from "@/components/nav-links";
+import { UserMenu } from "@/components/user-menu";
+import { getProfile } from "@/lib/data";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
-import { getUser } from "@/lib/supabase/server";
 
 export async function SiteHeader() {
-  const user = isSupabaseConfigured() ? await getUser() : null;
+  // 이름·사진까지 한 번에 받아 온다 (설정·로그아웃이 이 단추 안에 들어간다)
+  const profile = isSupabaseConfigured() ? await getProfile() : null;
 
   return (
     <header className="sticky top-0 z-40 bg-paper">
@@ -19,24 +20,19 @@ export async function SiteHeader() {
         <NavLinks className="hidden items-center gap-8 md:flex" />
 
         <div className="flex items-center gap-3">
-          {user ? (
+          {profile ? (
             <>
-              <Link
-                href="/settings"
-                className="hidden max-w-[180px] truncate text-sm text-muted hover:text-ink lg:inline"
-                title="설정"
-              >
-                {user.email}
-              </Link>
               <AppRefresh />
               <Link href="/closet/new" className="btn-dark px-5 py-2.5">
                 옷 등록
               </Link>
-              <form action={signOut}>
-                <button type="submit" className="text-sm text-muted hover:text-ink">
-                  로그아웃
-                </button>
-              </form>
+              {/* 설정·로그아웃은 이 안에 있다. 자주 누르는 것도 아닌데 헤더에
+                  자리를 둘이나 먹고 있었다 */}
+              <UserMenu
+                name={profile.name}
+                email={profile.email}
+                avatarPath={profile.avatarPath}
+              />
             </>
           ) : (
             <Link href="/login" className="btn-dark px-5 py-2.5">

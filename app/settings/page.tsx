@@ -3,11 +3,12 @@ import type { Metadata } from "next";
 import { AiKeyForm } from "@/components/ai-key-form";
 import { BackupPanel } from "@/components/backup-panel";
 import { ExportPanel } from "@/components/export-panel";
+import { ProfileForm } from "@/components/profile-form";
 import { PushToggle } from "@/components/push-toggle";
 import { BasePlaceForm } from "@/components/base-place-form";
 import { listBackups } from "@/lib/backup-store";
 import { seoulToday } from "@/lib/calendar";
-import { getBasePlace, getClaudeKeyHint, hasBasePlace } from "@/lib/data";
+import { getBasePlace, getClaudeKeyHint, getProfile, hasBasePlace } from "@/lib/data";
 import { createClient, getUser } from "@/lib/supabase/server";
 import { buildExport } from "@/lib/export-build";
 import { toMarkdown } from "@/lib/export-data";
@@ -29,6 +30,7 @@ export default async function SettingsPage() {
     buildExport().catch(() => null),
     savedBackups(),
   ]);
+  const [profile, me] = await Promise.all([getProfile(), getUser()]);
 
   return (
     <div className="mx-auto max-w-3xl px-6 py-12 lg:px-10">
@@ -50,6 +52,22 @@ export default async function SettingsPage() {
       ) : null}
 
       <BasePlaceForm current={place} />
+
+      {/* 헤더 오른쪽 위 단추에 쓰는 것들 */}
+      {profile && me ? (
+        <section className="mt-16 border-t border-line pt-8">
+          <h2 className="eyebrow mb-3">프로필</h2>
+          <p className="mb-6 max-w-xl text-sm text-muted">
+            오른쪽 위 단추에 보일 이름과 사진입니다. 둘 다 안 정해도 됩니다.
+          </p>
+          <ProfileForm
+            userId={me.id}
+            nickname={profile.nickname}
+            avatarPath={profile.avatarPath}
+            fallbackName={profile.name}
+          />
+        </section>
+      ) : null}
 
       <section className="mt-16 border-t border-line pt-8">
         <h2 className="eyebrow mb-3">저녁 알림</h2>

@@ -10,7 +10,7 @@ import { DEFAULT_PLACE, isPlace, roundPlace, type Place } from "./places";
 import { decryptSecret, hasAppSecret } from "./secret";
 import { isSupabaseConfigured } from "./supabase/env";
 import { weatherKind } from "./weather-codes";
-import { createClient } from "./supabase/server";
+import { createClient, getUser } from "./supabase/server";
 import type {
   CartItem,
   CompareLogWithItems,
@@ -442,6 +442,60 @@ function envPlace(): Place | null {
  * 날씨를 볼 기본 지역.
  * 접속 위치로 추정하지 않는다. 날씨는 그날의 기록이라 추정값이 남으면 곤란하다.
  */
+/**
+ * 헤더 오른쪽 위 단추에 쓸 것.
+ *
+ * 이메일/비밀번호로 로그인하므로 이름도 사진도 받아 둔 게 없다. 안 정했으면
+ * **이메일 앞부분**을 이름 대신 쓴다 (gm27376@… → gm27376).
+ *
+ * 칸을 아직 안 만들었어도(schema.sql 22) 헤더는 떠야 하므로, 없으면 조용히
+ * 이메일만 들고 돌아간다.
+ */
+export type Profile = {
+  /** 보여줄 이름. 늘 뭔가 들어 있다 */
+  name: string;
+  /** 직접 정한 이름인지 (설정 화면이 빈 칸으로 둘지 정할 때 쓴다) */
+  nickname: string | null;
+  avatarPath: string | null;
+  email: string | null;
+};
+
+/** @ 앞부분. 그것도 없으면 "나" */
+function nameFromEmail(email: string | null): string {
+  const local = (email ?? "").split("@")[0]?.trim();
+  return local && local.length > 0 ? local : "나";
+}
+
+export const getProfile = cache(async (): Promise<Profile | null> => {
+  const user = await getUser();
+  if (!user) return null;
+
+  const fallback: Profile = {
+    name: nameFromEmail(user.email),
+    nickname: null,
+    avatarPath: null,
+    email: user.email,
+  };
+  if (!isSupabaseConfigured()) return fallback;
+
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("user_settings")
+    .select("nickname, avatar_path")
+    .maybeSingle();
+
+  // 칸이 없으면(22번을 안 돌렸으면) 이메일만으로 간다
+  if (error || !data) return fallback;
+
+  const nickname = typeof data.nickname === "string" ? data.nickname.trim() : "";
+  return {
+    name: nickname || fallback.name,
+    nickname: nickname || null,
+    avatarPath: typeof data.avatar_path === "string" && data.avatar_path ? data.avatar_path : null,
+    email: user.email,
+  };
+});
+
 export const getBasePlace = cache(async (): Promise<Place> => {
   const fallback = envPlace() ?? DEFAULT_PLACE;
   if (!isSupabaseConfigured()) return fallback;
