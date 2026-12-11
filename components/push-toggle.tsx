@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-import { subscribePush, unsubscribePush } from "@/app/actions/push";
+import { subscribePush, testPush, unsubscribePush } from "@/app/actions/push";
 
 /**
  * 저녁 알림을 이 기기에서 켤지.
@@ -18,6 +18,9 @@ type State = "checking" | "unsupported" | "denied" | "off" | "on" | "working";
 export function PushToggle({ publicKey }: { publicKey: string }) {
   const [state, setState] = useState<State>("checking");
   const [message, setMessage] = useState<string | null>(null);
+  /** 이 기기의 등록 주소. 시험 삼아 보낼 때 어느 기기인지 가리키는 값이다 */
+  const [endpoint, setEndpoint] = useState<string | null>(null);
+  const [testing, setTesting] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -38,7 +41,10 @@ export function PushToggle({ publicKey }: { publicKey: string }) {
       try {
         const registration = await navigator.serviceWorker.getRegistration("/");
         const existing = await registration?.pushManager.getSubscription();
-        if (alive) setState(existing ? "on" : "off");
+        if (alive) {
+          setEndpoint(existing?.endpoint ?? null);
+          setState(existing ? "on" : "off");
+        }
       } catch {
         if (alive) setState("off");
       }
@@ -88,8 +94,9 @@ export function PushToggle({ publicKey }: { publicKey: string }) {
         setMessage(result.reason ?? "등록하지 못했습니다. 잠시 뒤 다시 시도해 주세요.");
         return;
       }
+      setEndpoint(subscription.endpoint);
       setState("on");
-      setMessage("이제 저녁 6시에 알려드릴게요.");
+      setMessage("이제 저녁 6시에 알려드릴게요. 아래에서 한 통 보내 확인해 보세요.");
     } catch (cause) {
       setState("off");
       // **뭉뚱그리지 않는다.** 예전에는 전부 "켜지 못했습니다" 라고만 해서
@@ -108,11 +115,37 @@ export function PushToggle({ publicKey }: { publicKey: string }) {
         await unsubscribePush(subscription.endpoint);
         await subscription.unsubscribe();
       }
+      setEndpoint(null);
       setState("off");
       setMessage("이 기기에는 더 보내지 않습니다.");
     } catch {
       setState("on");
       setMessage("끄지 못했습니다.");
+    }
+  }
+
+  /**
+   * 한 통 보내 본다.
+   *
+   * 켰다는 말만 보고는 진짜 오는지 알 수 없다. 이 길은 매일 도는 알림과 달리
+   * 로그인한 사람이 자기 구독으로 보내므로, 이게 되면 키·구독·서비스워커까지
+   * 다 맞다는 뜻이고 저녁 알림만 안 오면 cron 쪽 문제로 좁혀진다.
+   */
+  async function test() {
+    if (!endpoint) return;
+    setTesting(true);
+    setMessage(null);
+    try {
+      const result = await testPush(endpoint);
+      setMessage(
+        result.ok
+          ? "보냈습니다. 잠시 뒤 알림이 뜨면 제대로 켜진 것입니다."
+          : (result.reason ?? "보내지 못했습니다."),
+      );
+    } catch {
+      setMessage("보내지 못했습니다. 잠시 뒤 다시 시도해 주세요.");
+    } finally {
+      setTesting(false);
     }
   }
 
@@ -145,14 +178,28 @@ export function PushToggle({ publicKey }: { publicKey: string }) {
 
   return (
     <div>
-      <button
-        type="button"
-        onClick={on ? turnOff : turnOn}
-        disabled={busy}
-        className={on ? "btn-light" : "btn-dark"}
-      >
-        {busy ? "잠시만요…" : on ? "이 기기 알림 끄기" : "이 기기에서 알림 받기"}
-      </button>
+      <div className="flex flex-wrap items-center gap-3">
+        <button
+          type="button"
+          onClick={on ? turnOff : turnOn}
+          disabled={busy}
+          className={on ? "btn-light" : "btn-dark"}
+        >
+          {busy ? "잠시만요…" : on ? "이 기기 알림 끄기" : "이 기기에서 알림 받기"}
+        </button>
+
+        {/* 켰다는 말만 보고는 진짜 오는지 알 수 없다. 한 통 보내 보면 끝난다 */}
+        {on && endpoint ? (
+          <button
+            type="button"
+            onClick={() => void test()}
+            disabled={testing || busy}
+            className="btn-dark"
+          >
+            {testing ? "보내는 중…" : "지금 한 통 보내기"}
+          </button>
+        ) : null}
+      </div>
       {message ? <p className="mt-3 text-sm text-muted">{message}</p> : null}
     </div>
   );

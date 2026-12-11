@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 
+import { tryPush } from "@/lib/push";
 import { createClient, getUser } from "@/lib/supabase/server";
 
 /** 브라우저가 준 구독 정보 (필요한 것만) */
@@ -61,4 +62,73 @@ export async function unsubscribePush(endpoint: string): Promise<{ ok: boolean }
   if (error) return { ok: false };
   revalidatePath("/settings");
   return { ok: true };
+}
+
+/**
+ * 지금 이 기기로 **시험 삼아 한 통** 보낸다.
+ *
+ * 켰다는 말만 보고는 진짜 오는지 알 수가 없다. 한 번 보내 보면 키·구독·
+ * 서비스워커·애플 푸시까지 한 줄로 다 확인된다.
+ *
+ * **매일 도는 알림과 다른 길이다.** 이쪽은 로그인한 사람이 자기 구독을 읽어서
+ * 보내므로 CRON_SECRET 도 service_role 도 안 쓴다. 그래서 이게 되는데 저녁
+ * 알림이 안 오면 cron 쪽(환경변수)이 문제라는 걸 바로 가를 수 있다.
+ */
+export async function testPush(endpoint: string): Promise<{ ok: boolean; reason?: string }> {
+  const user = await getUser();
+  if (!user) return { ok: false, reason: "로그인이 풀렸습니다." };
+  if (!endpoint) return { ok: false, reason: "이 기기의 등록을 찾지 못했습니다." };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("push_subscriptions")
+    .select("endpoint, p256dh, auth")
+    .eq("user_id", user.id)
+    .eq("endpoint", endpoint)
+    .maybeSingle();
+
+  if (error) {
+    const missing = error.code === "42P01" || error.code === "PGRST205";
+    return {
+      ok: false,
+      reason: missing
+        ? "서버에 push_subscriptions 표가 없습니다 (supabase/schema.sql 12번을 돌려주세요)."
+        : error.message,
+    };
+  }
+  if (!data) {
+    return { ok: false, reason: "서버에 이 기기 등록이 없습니다. 알림을 껐다 다시 켜주세요." };
+  }
+
+  const attempt = await tryPush(data, {
+    title: "CLOSET",
+    body: "알림이 켜졌습니다. 저녁 6시에 내일 뭐 입을지 알려드릴게요.",
+    url: "/",
+    // 매일 오는 알림과 섞이지 않게 다른 이름을 쓴다
+    tag: "closet-test",
+  });
+
+  if (attempt.result === "sent") return { ok: true };
+
+  if (attempt.result === "gone") {
+    // 죽은 구독은 들고 있어 봐야 매번 실패한다
+    await supabase.from("push_subscriptions").delete().eq("endpoint", endpoint);
+    return {
+      ok: false,
+      reason: "이 기기의 등록이 만료됐습니다. 알림을 껐다 다시 켜주세요.",
+    };
+  }
+
+  if (attempt.status === 403) {
+    return {
+      ok: false,
+      reason:
+        "서버 키와 이 기기의 등록이 안 맞습니다 (403). 알림 키를 새로 넣었다면 알림을 껐다 다시 켜주세요.",
+    };
+  }
+
+  return {
+    ok: false,
+    reason: `보내지 못했습니다${attempt.status ? ` (${attempt.status})` : ""}. ${attempt.detail ?? ""}`.trim(),
+  };
 }

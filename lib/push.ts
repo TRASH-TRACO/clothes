@@ -75,11 +75,26 @@ export type StoredSubscription = {
  */
 export type PushResult = "sent" | "gone" | "failed";
 
-export async function sendPush(
+/** 보낸 자리에서 더 알아낸 것. 시험 삼아 보낼 때 이유를 말해 주려고 쓴다 */
+export type PushAttempt = {
+  result: PushResult;
+  /** 푸시 서비스가 준 상태 코드 (403 · 400 …) */
+  status?: number;
+  /** 푸시 서비스가 준 설명. 사람에게 그대로 보여줘도 되는 말이다 */
+  detail?: string;
+};
+
+/**
+ * 한 번 보내 보고 **왜 안 됐는지까지** 돌려준다.
+ *
+ * 매일 도는 쪽(app/api/push/daily)은 결과만 있으면 되지만, 사람이 눌러서
+ * 시험해 보는 쪽은 이유가 없으면 고칠 수가 없다.
+ */
+export async function tryPush(
   subscription: StoredSubscription,
   message: PushMessage,
-): Promise<PushResult> {
-  if (!hasPushKeys()) return "failed";
+): Promise<PushAttempt> {
+  if (!hasPushKeys()) return { result: "failed", detail: "서버에 알림 키가 없습니다." };
   webpush.setVapidDetails(SUBJECT, PUBLIC_KEY, PRIVATE_KEY);
 
   try {
@@ -92,10 +107,22 @@ export async function sendPush(
       // 폰이 꺼져 있어도 하루치는 기다려 준다. 그보다 오래된 건 보낼 이유가 없다.
       { TTL: 12 * 60 * 60 },
     );
-    return "sent";
+    return { result: "sent" };
   } catch (error) {
     // 404/410 은 "그런 구독 없다" 는 뜻이다. 계속 들고 있어 봐야 매번 실패한다.
     const status = (error as { statusCode?: number }).statusCode;
-    return status === 404 || status === 410 ? "gone" : "failed";
+    const body = (error as { body?: string }).body;
+    return {
+      result: status === 404 || status === 410 ? "gone" : "failed",
+      status,
+      detail: typeof body === "string" && body.trim() ? body.trim().slice(0, 200) : undefined,
+    };
   }
+}
+
+export async function sendPush(
+  subscription: StoredSubscription,
+  message: PushMessage,
+): Promise<PushResult> {
+  return (await tryPush(subscription, message)).result;
 }
