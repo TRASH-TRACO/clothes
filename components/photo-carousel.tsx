@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { useRef, useState } from "react";
 
+import { SaveFile } from "@/components/save-file";
 import { CATEGORY_META, type Category } from "@/lib/categories";
 import { photoUrl } from "@/lib/supabase/env";
 
@@ -24,6 +25,10 @@ type Props = {
  * 저장될 이름은 **옷·코디 이름**으로 짓는다. 저장해 둔 경로에는 uuid 가 박혀 있어서
  * 그대로 받으면 사진첩에 `a3f2….jpg` 가 쌓인다. 여러 장이면 뒤에 번호를 붙인다.
  */
+function downloadName(alt: string, index: number, total: number) {
+  return `${total > 1 ? `${alt} ${index + 1}` : alt}.jpg`;
+}
+
 function downloadHref(path: string, alt: string, index: number, total: number) {
   const name = total > 1 ? `${alt} ${index + 1}` : alt;
   return `${photoUrl(path)}?download=1&name=${encodeURIComponent(name)}`;
@@ -86,11 +91,14 @@ export function PhotoCarousel({ paths, alt, category, aspect = "aspect-square" }
         ))}
       </div>
 
-      {/* 내려받기. 사진 위에 올려 둬야 어느 사진을 받는지가 분명하다 */}
-      <a
-        href={downloadHref(paths[shown], alt, shown, paths.length)}
-        download
-        aria-label={paths.length > 1 ? `${shown + 1}번째 사진 내려받기` : "사진 내려받기"}
+      {/* 내려받기. 사진 위에 올려 둬야 어느 사진을 받는지가 분명하다.
+          폰·패드에서는 공유 창으로 띄운다 — 거기서 사진 앱이나 파일 앱(폴더까지)
+          에 바로 넣을 수 있다 (components/save-file.tsx) */}
+      <SaveFile
+        url={downloadHref(paths[shown], alt, shown, paths.length)}
+        name={downloadName(alt, shown, paths.length)}
+        type="image/jpeg"
+        aria-label={paths.length > 1 ? `${shown + 1}번째 사진 저장` : "사진 저장"}
         className="absolute bottom-3 right-3 rounded-full bg-paper/85 p-2.5 text-ink shadow-sm
           backdrop-blur-sm transition-colors hover:bg-paper"
       >
@@ -108,7 +116,7 @@ export function PhotoCarousel({ paths, alt, category, aspect = "aspect-square" }
           <path d="M7.5 10.5 12 15l4.5-4.5" />
           <path d="M5 19h14" />
         </svg>
-      </a>
+      </SaveFile>
       </div>
 
       {paths.length > 1 ? (

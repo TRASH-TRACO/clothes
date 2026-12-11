@@ -1,7 +1,6 @@
 "use client";
 
-import { useState } from "react";
-
+import { SaveFile } from "@/components/save-file";
 import type { StoredBackup } from "@/lib/backup-store";
 
 /** 1.2MB 처럼 읽기 좋게 */
@@ -25,25 +24,21 @@ function label(date: string) {
  * 서버에 쌓이는 것만으로는 부족하다 — 같은 Supabase 프로젝트 안이라 프로젝트가
  * 통째로 날아가면 백업도 같이 날아간다. 가끔은 밖에 둬야 한다.
  */
-export function BackupPanel({ saved }: { saved: StoredBackup[] }) {
-  const [busy, setBusy] = useState(false);
-
+export function BackupPanel({ saved, today }: { saved: StoredBackup[]; today: string }) {
   return (
     <div>
-      <a
-        href="/api/backup"
-        download
-        onClick={() => {
-          // 사진까지 묶어 보내는 길이라 몇 초 걸린다. 누른 줄 모르고 또 누르면
-          // 서버가 두 번 묶는다.
-          setBusy(true);
-          setTimeout(() => setBusy(false), 8000);
-        }}
+      {/* 폰·패드에서는 공유 창으로 띄운다 — "파일"에 저장을 고르면 폴더까지
+          고를 수 있다. 데스크톱은 평범한 내려받기 그대로다 */}
+      <SaveFile
+        url="/api/backup"
+        name={`closet-backup-${today}.zip`}
+        type="application/zip"
         className="btn-dark px-6 py-3"
-        aria-disabled={busy}
+        busyLabel="묶는 중… (몇 초 걸립니다)"
+        readyLabel="한 번 더 눌러 저장"
       >
-        {busy ? "묶는 중… (몇 초 걸립니다)" : "지금 백업 내려받기"}
-      </a>
+        지금 백업 내려받기
+      </SaveFile>
 
       <div className="mt-6">
         <p className="label mb-2">서버에 쌓인 백업</p>
@@ -66,13 +61,16 @@ export function BackupPanel({ saved }: { saved: StoredBackup[] }) {
                 {size(file.bytes) ? (
                   <span className="text-sm text-muted">{size(file.bytes)}</span>
                 ) : null}
-                <a
-                  href={`/api/backup/saved/${file.date}`}
-                  download
+                <SaveFile
+                  url={`/api/backup/saved/${file.date}`}
+                  name={`closet-backup-${file.date}.zip`}
+                  type="application/zip"
                   className="ml-auto text-sm underline underline-offset-4 hover:text-muted"
+                  busyLabel="받는 중…"
+                  readyLabel="한 번 더"
                 >
-                  내려받기
-                </a>
+                  저장
+                </SaveFile>
               </li>
             ))}
           </ul>

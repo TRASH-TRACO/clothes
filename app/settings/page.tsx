@@ -6,6 +6,7 @@ import { ExportPanel } from "@/components/export-panel";
 import { PushToggle } from "@/components/push-toggle";
 import { BasePlaceForm } from "@/components/base-place-form";
 import { listBackups } from "@/lib/backup-store";
+import { seoulToday } from "@/lib/calendar";
 import { getBasePlace, getClaudeKeyHint, hasBasePlace } from "@/lib/data";
 import { createClient, getUser } from "@/lib/supabase/server";
 import { buildExport } from "@/lib/export-build";
@@ -111,7 +112,7 @@ export default async function SettingsPage() {
             <span className="font-semibold text-ink">API 키와 알림 구독은 안 담습니다.</span>
           </span>
         </p>
-        <BackupPanel saved={saved} />
+        <BackupPanel saved={saved} today={seoulToday()} />
       </section>
 
       <section className="mt-16 border-t border-line pt-8">
