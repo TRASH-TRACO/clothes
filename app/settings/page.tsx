@@ -11,7 +11,7 @@ import { getBasePlace, getClaudeKeyHint, hasBasePlace } from "@/lib/data";
 import { createClient, getUser } from "@/lib/supabase/server";
 import { buildExport } from "@/lib/export-build";
 import { toMarkdown } from "@/lib/export-data";
-import { pushPublicKey } from "@/lib/push";
+import { pushKeyProblem, pushPublicKey } from "@/lib/push";
 import { hasAppSecret } from "@/lib/secret";
 import { weatherStoreStatus } from "@/lib/weather-store";
 
@@ -19,6 +19,8 @@ export const metadata: Metadata = { title: "설정" };
 
 export default async function SettingsPage() {
   const pushKey = pushPublicKey();
+  // 키 모양이 틀렸으면 켜는 순간에야 알 수 없는 오류가 난다. 미리 말해 준다
+  const keyProblem = pushKeyProblem();
   const [place, chosen, store, keyHint, exported, saved] = await Promise.all([
     getBasePlace(),
     hasBasePlace(),
@@ -61,7 +63,12 @@ export default async function SettingsPage() {
           </span>
         </p>
 
-        {pushKey ? (
+        {keyProblem ? (
+          <p className="rounded-xl bg-mist px-5 py-4 text-sm text-muted">
+            <span className="font-semibold text-ink">서버에 넣은 알림 키가 잘못됐습니다.</span>
+            <span className="mt-1 block">{keyProblem}</span>
+          </p>
+        ) : pushKey ? (
           <PushToggle publicKey={pushKey} />
         ) : (
           <p className="rounded-xl bg-mist px-5 py-4 text-sm text-muted">

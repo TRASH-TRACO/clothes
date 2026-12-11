@@ -62,11 +62,18 @@ export function PushToggle({ publicKey }: { publicKey: string }) {
       const registration = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
       await navigator.serviceWorker.ready;
 
-      const subscription = await registration.pushManager.subscribe({
-        // 안 보이는 알림은 못 쓴다 (브라우저가 막는다). 어차피 보여줄 목적이다.
-        userVisibleOnly: true,
-        applicationServerKey: decodeKey(publicKey),
-      });
+      const key = decodeKey(publicKey);
+      // 브라우저는 65바이트 점만 받는다. 여기서 걸리면 서버에 넣은 값이 잘못된 것이다
+      if (key.length !== 65 || key[0] !== 4) {
+        setState("off");
+        setMessage(
+          `서버에 넣은 알림 공개 키가 잘못됐습니다 (${publicKey.length}자 · ${key.length}바이트). ` +
+            "87자 · 65바이트여야 합니다.",
+        );
+        return;
+      }
+
+      const subscription = await subscribeWith(registration, key);
 
       const json = subscription.toJSON();
       const result = await subscribePush({
@@ -78,14 +85,16 @@ export function PushToggle({ publicKey }: { publicKey: string }) {
         // 서버가 못 받았으면 이 기기의 구독도 되돌린다. 안 그러면 켜진 척만 한다.
         await subscription.unsubscribe().catch(() => {});
         setState("off");
-        setMessage("등록하지 못했습니다. 잠시 뒤 다시 시도해 주세요.");
+        setMessage(result.reason ?? "등록하지 못했습니다. 잠시 뒤 다시 시도해 주세요.");
         return;
       }
       setState("on");
       setMessage("이제 저녁 6시에 알려드릴게요.");
-    } catch {
+    } catch (cause) {
       setState("off");
-      setMessage("알림을 켜지 못했습니다.");
+      // **뭉뚱그리지 않는다.** 예전에는 전부 "켜지 못했습니다" 라고만 해서
+      // 무엇을 고쳐야 할지 알 길이 없었다.
+      setMessage(reason(cause));
     }
   }
 
@@ -159,4 +168,49 @@ function decodeKey(value: string): Uint8Array<ArrayBuffer> {
   const bytes = new Uint8Array(new ArrayBuffer(binary.length));
   for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
   return bytes;
+}
+
+/**
+ * 구독하기. **이미 다른 키로 구독돼 있으면 그걸 풀고 다시 한다.**
+ *
+ * 서버의 VAPID 키를 새로 만들어 넣으면 이 기기에 남아 있던 옛 구독과 키가 달라서
+ * `InvalidStateError` 가 난다. 사람이 할 수 있는 게 없는 오류라 (앱을 지웠다
+ * 다시 깔아야 한다) 여기서 알아서 푼다.
+ */
+async function subscribeWith(registration: ServiceWorkerRegistration, key: Uint8Array) {
+  const options: PushSubscriptionOptionsInit = {
+    // 안 보이는 알림은 못 쓴다 (브라우저가 막는다). 어차피 보여줄 목적이다.
+    userVisibleOnly: true,
+    applicationServerKey: key as BufferSource,
+  };
+
+  try {
+    return await registration.pushManager.subscribe(options);
+  } catch (cause) {
+    if ((cause as { name?: string })?.name !== "InvalidStateError") throw cause;
+    const stale = await registration.pushManager.getSubscription();
+    await stale?.unsubscribe();
+    return await registration.pushManager.subscribe(options);
+  }
+}
+
+/** 브라우저가 준 오류를 사람이 읽을 말로. 무엇을 해야 하는지까지 적는다 */
+function reason(cause: unknown): string {
+  const error = cause as { name?: string; message?: string };
+  const name = error?.name ?? "";
+
+  if (name === "NotAllowedError") {
+    return "브라우저가 알림을 막았습니다. 기기 설정에서 이 앱의 알림을 허용한 뒤 다시 눌러주세요.";
+  }
+  if (name === "AbortError") {
+    return "알림 서비스에 등록하지 못했습니다. 네트워크를 확인하고 잠시 뒤 다시 시도해 주세요. (아이폰은 홈 화면에 추가한 앱에서만 됩니다)";
+  }
+  if (name === "InvalidStateError") {
+    return "이 기기에 예전 알림 등록이 남아 있습니다. 앱을 완전히 껐다 다시 열고 눌러주세요.";
+  }
+  if (name === "NotSupportedError") {
+    return "이 브라우저에서는 알림을 켤 수 없습니다. 아이폰은 홈 화면에 추가한 앱에서만 됩니다.";
+  }
+  // 모르는 오류는 **그대로 보여준다.** 숨기면 고칠 수가 없다
+  return `알림을 켜지 못했습니다${name ? ` (${name})` : ""}. ${error?.message ?? ""}`.trim();
 }

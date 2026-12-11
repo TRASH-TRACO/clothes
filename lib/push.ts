@@ -22,6 +22,40 @@ export function hasPushKeys() {
   return PUBLIC_KEY.length > 0 && PRIVATE_KEY.length > 0;
 }
 
+/**
+ * 키가 **모양부터 틀렸는지** 본다. 틀렸으면 그 이유를 한 줄로 돌려준다.
+ *
+ * 브라우저는 공개 키를 **65바이트 점**(0x04 로 시작)으로 받는다. 값이 그 모양이
+ * 아니면 알림을 켜는 순간에야 알 수 없는 오류로 떨어지는데, 그때는 이유를 알
+ * 길이 없다 (개인 키를 공개 키 칸에 넣는 실수가 흔하다 — 43자다).
+ *
+ * 그래서 화면을 그릴 때 미리 본다. 값 자체는 절대 안 돌려준다.
+ */
+export function pushKeyProblem(): string | null {
+  if (!hasPushKeys()) return null;
+
+  if (PUBLIC_KEY.trim() !== PUBLIC_KEY || PRIVATE_KEY.trim() !== PRIVATE_KEY) {
+    return "키 앞뒤에 공백이나 줄바꿈이 섞여 있습니다. 붙여넣을 때 한 줄로 들어갔는지 봐주세요.";
+  }
+
+  let bytes: Buffer;
+  try {
+    bytes = Buffer.from(PUBLIC_KEY, "base64url");
+  } catch {
+    return "VAPID_PUBLIC_KEY 를 읽지 못했습니다. base64url 글자(A-Z a-z 0-9 - _)만 들어가야 합니다.";
+  }
+
+  if (bytes.length !== 65 || bytes[0] !== 4) {
+    return `VAPID_PUBLIC_KEY 가 공개 키 모양이 아닙니다 (${PUBLIC_KEY.length}자 · ${bytes.length}바이트). 공개 키는 87자 · 65바이트이고 B 로 시작합니다 — 개인 키(43자)를 넣지 않았는지 봐주세요.`;
+  }
+
+  if (Buffer.from(PRIVATE_KEY, "base64url").length !== 32) {
+    return `VAPID_PRIVATE_KEY 가 개인 키 모양이 아닙니다 (${PRIVATE_KEY.length}자). 개인 키는 43자 · 32바이트입니다.`;
+  }
+
+  return null;
+}
+
 /** 브라우저가 구독할 때 필요한 공개 키. 없으면 알림 기능 자체를 숨긴다 */
 export function pushPublicKey(): string | null {
   return hasPushKeys() ? PUBLIC_KEY : null;
