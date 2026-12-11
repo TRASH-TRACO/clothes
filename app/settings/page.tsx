@@ -75,16 +75,19 @@ export default async function SettingsPage() {
           하루에 두 번, 기온과 함께 보냅니다.
           <span className="mt-2 block">
             <span className="font-semibold text-ink">저녁 6시</span> — &ldquo;내일은 뭐
-            입을까요?&rdquo; 앱도 오후 5시부터 내일 예보를 보여주므로, 눌러서 들어가면 알림에 적힌
-            그 날씨가 그대로 떠 있습니다.
+            입을까요?&rdquo; 내일 기온.
           </span>
           <span className="mt-1 block">
             <span className="font-semibold text-ink">아침 7시 20분</span> — &ldquo;오늘은 뭐
             입을까요?&rdquo; 나서기 직전에 오늘 기온을 쥐여 주는 쪽입니다.
           </span>
           <span className="mt-2 block">
+            누르면 <span className="font-medium text-ink">그날 캘린더</span>가 열립니다. 날씨와
+            추천, 그날 기록이 한자리에 있어서 알림에서 이어서 할 일이 거기 다 있습니다.
+          </span>
+          <span className="mt-2 block">
             일교차가 크면 <span className="font-medium text-ink">&ldquo;겉옷 꼭&rdquo;</span> 같은
-            한마디가 한 줄 더 붙습니다. 아침·낮·밤 체감은 눌러서 들어간 화면에 있습니다.
+            한마디가 한 줄 더 붙습니다.
           </span>
           <span className="mt-2 block">
             알림 허락은 기기마다 따로입니다. 폰에서 켰다고 노트북에도 오지는 않습니다.

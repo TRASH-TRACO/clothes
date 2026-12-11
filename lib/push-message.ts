@@ -48,6 +48,25 @@ const NUDGE: Record<Kind, string> = {
   today: "오늘 입을 옷을 골라보세요.",
 };
 
+/**
+ * 누르면 **그날 달력**이 열린다.
+ *
+ * 홈으로 보내던 걸 바꿨다. 알림은 특정 하루를 두고 하는 말인데 홈은 그 날짜를
+ * 모른다 — 저녁에 받은 내일 것을 눌러도 오늘 화면이 떴다. 달력의 그날 패널은
+ * 날씨·추천·그날 기록이 한자리에 있어서, 알림에서 이어서 할 일이 거기 다 있다.
+ *
+ * `m` 은 어느 달 판을 그릴지, `d` 는 어느 날 패널을 열지다
+ * (components/calendar-view.tsx). 달을 안 주면 이번 달 판에 다음 달 날짜를
+ * 열어 달라는 꼴이 되므로 둘 다 준다.
+ *
+ * 날짜에서 달을 떼는 건 lib/calendar.ts 의 monthOf 와 같다. 이 파일은 아무것도
+ * 안 물게 두는 게 더 중요해서 (bin/check-push-message.ts 가 바로 돌린다)
+ * 한 줄을 옮겨 적었다.
+ */
+function calendarUrl(date: string) {
+  return `/calendar?m=${date.slice(0, 7)}&d=${date}`;
+}
+
 const PARTS: [keyof Pick<MessageWeather, "high" | "low">, string][] = [
   ["high", "최고"],
   ["low", "최저"],
@@ -80,7 +99,7 @@ export function dayMessage(kind: Kind, weather: MessageWeather | null, date: str
   return {
     title: TITLE[kind],
     body,
-    url: "/",
+    url: calendarUrl(date),
     // 날짜를 넣어 두면 어제 것이 남아 있어도 덮어쓰지 않는다.
     // 아침·저녁이 서로를 덮지 않게 종류도 같이 넣는다.
     tag: `${kind}-${date}`,

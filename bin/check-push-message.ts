@@ -72,7 +72,16 @@ const checks: [string, boolean][] = [
   ["값이 없으면 할 말도 없다", messageTip({ morning: null, day: null, night: null }) === null],
 
   // 누르면 가는 곳과 tag
-  ["누르면 홈으로 간다", full.url === "/"],
+  ["누르면 그날 달력이 열린다", full.url === "/calendar?m=2026-09&d=2026-09-14"],
+  [
+    "아침 것은 오늘 칸을 연다",
+    dayMessage("today", null, "2026-12-11").url === "/calendar?m=2026-12&d=2026-12-11",
+  ],
+  [
+    "달을 넘어가도 그 달 판을 그린다",
+    dayMessage("tomorrow", null, "2027-01-01").url === "/calendar?m=2027-01&d=2027-01-01",
+  ],
+  ["날씨를 못 받아도 갈 곳은 같다", none.url === full.url],
   ["tag 에 날짜가 들어간다", full.tag === "tomorrow-2026-09-14"],
   ["날짜가 다르면 tag 도 다르다", dayMessage("tomorrow", null, "2026-09-15").tag !== none.tag],
   ["아침과 저녁은 서로를 안 덮는다", today.tag !== full.tag],
