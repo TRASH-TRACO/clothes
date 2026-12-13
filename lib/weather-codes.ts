@@ -51,6 +51,28 @@ export function weatherLabel(code: number) {
   return "―";
 }
 
+/**
+ * 그날 **뭔가 내렸는지**. 양이 아니라 코드로 가른다.
+ *
+ * 달력 칸은 `rainAmount >= 0.5` 로만 물방울을 띄웠다. 그런데 이슬비는 하루치가
+ * 0.1~0.4mm 로 떨어지는 날이 흔해서, 패널은 "이슬비" 라고 하는데 칸에는 아무
+ * 표시도 없었다. 같은 날을 두고 **코드와 양이 서로 다른 말**을 한 것이다.
+ *
+ * 판단은 코드가 한다. 우산을 챙길지는 몇 mm 인지가 아니라 뭐가 내리는지로
+ * 정하기 때문이다. 양은 옆에 적어 주는 값으로 남는다.
+ */
+export function isWet(code: number) {
+  if (code >= 51 && code <= 67) return true; // 이슬비 · 비 · 언 비
+  if (code >= 71 && code <= 77) return true; // 눈
+  if (code >= 80 && code <= 86) return true; // 소나기 · 소낙눈
+  return code >= 95 && code <= 99; // 뇌우. 위를 막아 두면 모르는 코드가 비로 새지 않는다
+}
+
+/** 내리는 게 눈인지. 눈 온 날에 물방울을 띄우면 거짓말이 된다 */
+export function isSnow(code: number) {
+  return (code >= 71 && code <= 77) || code === 85 || code === 86;
+}
+
 /** 아이콘을 고르기 위한 큰 분류 */
 export function weatherKind(code: number) {
   if (code === 0 || code === 1) return "clear" as const;

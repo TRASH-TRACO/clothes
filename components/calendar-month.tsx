@@ -1,13 +1,12 @@
 "use client";
 
-
 import { ItemPhoto } from "@/components/item-photo";
 import { OutfitPhoto } from "@/components/outfit-photo";
 import { FeltGlyph } from "@/components/feedback-glyph";
 import { WEEKDAYS, monthOf } from "@/lib/calendar";
 import { FELT_COLORS, FELT_LABELS } from "@/lib/feedback";
 import type { WearLogWithItems } from "@/lib/types";
-import type { RecordedDay } from "@/lib/weather-codes";
+import { isSnow, isWet, weatherLabel, type RecordedDay } from "@/lib/weather-codes";
 
 type Props = {
   /** 날짜를 눌렀을 때. 막으면 화면을 옮기지 않고 패널로 연다 */
@@ -19,19 +18,41 @@ type Props = {
   today: string;
 };
 
-/** 비 온(올) 날 표시. 점보다 물방울이 한눈에 읽힌다 */
-function RainDrop({ amount }: { amount: number }) {
-  const label = `강수량 ${amount}mm`;
+/**
+ * 뭔가 내린(내릴) 날 표시. 점보다 물방울이 한눈에 읽힌다.
+ *
+ * **띄울지는 양이 아니라 코드가 정한다** (lib/weather-codes.ts 의 isWet).
+ * 예전에는 `0.5mm` 를 넘어야 띄웠는데, 이슬비는 하루치가 0.1~0.4mm 로 끝나는
+ * 날이 흔해서 패널은 "이슬비" 라는데 칸은 비어 있었다.
+ *
+ * 눈 오는 날에는 물방울 대신 눈 표시를 띄운다. 같은 자리, 같은 크기다.
+ */
+function WetMark({ day }: { day: RecordedDay }) {
+  const snow = isSnow(day.code);
+  // 양이 0 으로 오는 날도 있다. 그때는 숫자 없이 무엇이 내리는지만 말한다
+  const amount = day.rainAmount !== null && day.rainAmount > 0 ? ` ${day.rainAmount}mm` : "";
+  const label = `${weatherLabel(day.code)}${amount}`;
   return (
     <svg
       viewBox="0 0 24 24"
-      fill="currentColor"
+      fill={snow ? "none" : "currentColor"}
+      stroke={snow ? "currentColor" : "none"}
+      strokeWidth={2.4}
+      strokeLinecap="round"
       role="img"
       aria-label={label}
       className="h-3 w-3 shrink-0 text-rain"
     >
       <title>{label}</title>
-      <path d="M12 2.6c3.4 4.5 5.6 7.3 5.6 10.2a5.6 5.6 0 0 1-11.2 0C6.4 9.9 8.6 7.1 12 2.6Z" />
+      {snow ? (
+        <>
+          <line x1="12" y1="3.5" x2="12" y2="20.5" />
+          <line x1="4.6" y1="7.8" x2="19.4" y2="16.2" />
+          <line x1="4.6" y1="16.2" x2="19.4" y2="7.8" />
+        </>
+      ) : (
+        <path d="M12 2.6c3.4 4.5 5.6 7.3 5.6 10.2a5.6 5.6 0 0 1-11.2 0C6.4 9.9 8.6 7.1 12 2.6Z" />
+      )}
     </svg>
   );
 }
@@ -41,9 +62,7 @@ function Temps({ day }: { day: RecordedDay }) {
   return (
     <p className="text-[10px] leading-tight sm:text-[11px]">
       {day.high === null ? "―" : `${Math.round(day.high)}°`}
-      <span className="text-muted">
-        {day.low === null ? "" : ` ${Math.round(day.low)}°`}
-      </span>
+      <span className="text-muted">{day.low === null ? "" : ` ${Math.round(day.low)}°`}</span>
     </p>
   );
 }
@@ -162,16 +181,14 @@ export function CalendarMonth({ onPick, month, weeks, logs, weather, today }: Pr
                     </>
                   ) : null}
                 </span>
-                {day && day.rainAmount !== null && day.rainAmount >= 0.5 && (
-                  <RainDrop amount={day.rainAmount} />
-                )}
+                {day && isWet(day.code) ? <WetMark day={day} /> : null}
               </div>
 
               {log ? <Thumb log={log} /> : <div className="min-h-0 flex-1" />}
 
               <div className={outside ? "opacity-50" : ""}>
                 {day ? <Temps day={day} /> : null}
-                {day && day.rainAmount !== null && day.rainAmount >= 0.5 ? (
+                {day && isWet(day.code) && day.rainAmount !== null && day.rainAmount > 0 ? (
                   <p className="hidden text-[10px] leading-tight text-rain sm:block">
                     {day.rainAmount < 10 ? day.rainAmount.toFixed(1) : Math.round(day.rainAmount)}mm
                   </p>
