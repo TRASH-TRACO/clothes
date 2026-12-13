@@ -8,7 +8,7 @@ import { ConfirmForm } from "@/components/confirm-form";
 import { ColorDot } from "@/components/color-dot";
 import { MeasurementGrid } from "@/components/measurement-grid";
 import { PhotoCarousel } from "@/components/photo-carousel";
-import { CATEGORY_META } from "@/lib/categories";
+import { CATEGORY_META, byCategory } from "@/lib/categories";
 import { FIT_LABELS } from "@/lib/feedback";
 import { OutfitCard } from "@/components/outfit-card";
 import { ItemLinkPicker } from "@/components/item-links";
@@ -35,10 +35,14 @@ export default async function ItemPage({ params }: PageProps<"/closet/[id]">) {
   // 이을 수 있는 옷 = 내 옷장 전부 - 나 자신 - 이미 이어 둔 것
   // (보관함도 넣는다. 안 입는 옷이어도 "그 옷엔 이게 어울렸다" 는 기록이다)
   const linkedIdSet = new Set(linked.items.map((one) => one.id));
+  //
+  // 세우는 순서가 곧 고르는 칸의 순서다. **분류별로 묶고** (모자 → 아우터 → …),
+  // 그 안은 받은 순서, 곧 최근에 더한 순이다. 예전에는 이름순이라 "왜 이 순서지"
+  // 싶은 목록이 나왔다 — 글자순은 옷장을 기억하는 방식이 아니다.
   const candidates = linked.ready
-    ? (await getItems({ include: "all", sort: "name" })).filter(
-        (one) => one.id !== item.id && !linkedIdSet.has(one.id),
-      )
+    ? (await getItems({ include: "all" }))
+        .filter((one) => one.id !== item.id && !linkedIdSet.has(one.id))
+        .sort(byCategory)
     : [];
 
   return (

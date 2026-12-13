@@ -79,9 +79,29 @@ export function Picker({
   const selected = options.find((option) => option.value === value) ?? null;
 
   const shown = useMemo(
-    () => options.filter((option) => matchesQuery(query, option.label, option.hint, option.keywords)),
+    () =>
+      options.filter((option) => matchesQuery(query, option.label, option.hint, option.keywords)),
     [options, query],
   );
+
+  /**
+   * **판 높이를 열었을 때 모습으로 묶어 둔다.**
+   *
+   * 검색으로 줄이 사라지면 판이 그만큼 확 줄었다. "찾는 옷이 없습니다" 한 줄만
+   * 남으면 손가락 밑에 있던 닫기 단추가 화면 한가운데로 뛰어오른다 — 한 글자
+   * 지우면 또 늘어난다. 고르는 내내 바닥이 들썩이는 셈이다.
+   *
+   * 그래서 열릴 때 재 둔 높이를 바닥으로 삼는다. 줄이 줄어도 판은 그대로 있고,
+   * 짧은 목록은 처음부터 짧으니 쓸데없이 커지지도 않는다.
+   *
+   * 상태로 들고 있지 않고 DOM 에 바로 적는다. 재자마자 같은 값을 돌려주는
+   * 일이라 다시 그릴 필요가 없다.
+   */
+  useEffect(() => {
+    const list = listRef.current;
+    if (!open || !list) return;
+    list.style.minHeight = `${list.clientHeight}px`;
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -119,7 +139,11 @@ export function Picker({
       const down = event.key === "ArrowDown";
       // 아무 줄도 안 짚었으면 ↓ 는 처음으로, ↑ 는 끝으로
       const next =
-        active < 0 ? (down ? 0 : shown.length - 1) : (active + (down ? 1 : -1) + shown.length) % shown.length;
+        active < 0
+          ? down
+            ? 0
+            : shown.length - 1
+          : (active + (down ? 1 : -1) + shown.length) % shown.length;
       setActive(next);
       listRef.current
         ?.querySelector(`[data-index="${next}"]`)
@@ -187,18 +211,23 @@ export function Picker({
               />
             </div>
 
-            <div ref={listRef} role="listbox" aria-label={title} className="overflow-y-auto p-2">
+            <div
+              ref={listRef}
+              role="listbox"
+              aria-label={title}
+              className="flex flex-col overflow-y-auto p-2"
+            >
               {shown.length === 0 ? (
-                <p className="px-3 py-10 text-center text-sm text-muted">찾는 옷이 없습니다.</p>
+                <p className="m-auto px-3 py-10 text-center text-sm text-muted">
+                  찾는 옷이 없습니다.
+                </p>
               ) : (
                 shown.map((option, index) => {
                   // 같은 묶음이 이어지면 머리글은 한 번만
                   const head = option.group && option.group !== shown[index - 1]?.group;
                   return (
                     <div key={option.value}>
-                      {head ? (
-                        <p className="eyebrow px-3 pt-4 pb-1">{option.group}</p>
-                      ) : null}
+                      {head ? <p className="eyebrow px-3 pt-4 pb-1">{option.group}</p> : null}
                       <button
                         type="button"
                         data-index={index}
@@ -209,9 +238,7 @@ export function Picker({
                         className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left
                           ${index === active ? "bg-mist" : ""}`}
                       >
-                        {option.preview ? (
-                          <span className="shrink-0">{option.preview}</span>
-                        ) : null}
+                        {option.preview ? <span className="shrink-0">{option.preview}</span> : null}
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-sm font-medium">{option.label}</span>
                           {option.hint ? (

@@ -10,6 +10,7 @@ import { ItemPhoto } from "@/components/item-photo";
 import { RatingPicker } from "@/components/feedback-picker";
 import { PhotoListInput } from "@/components/photo-list-input";
 import { CATEGORY_META, SLOT_ORDER, type Category } from "@/lib/categories";
+import { linkedTo, type LinkRow } from "@/lib/item-link";
 import { findSameOutfit, outfitKey, type KnownOutfit } from "@/lib/outfit-key";
 import { outfitPhotos } from "@/lib/photos";
 import { photoUrl } from "@/lib/supabase/env";
@@ -34,6 +35,11 @@ type Props = {
   };
   /** 만들어 둔 폴더. 비어 있으면 기본 폴더 하나만 있는 것처럼 보여준다 */
   folders?: OutfitFolder[];
+  /**
+   * 옷장에 이어 둔 짝 전부 (`잘 어울리는 옷`). 고른 옷이 불러내는 옷을
+   * 목록 맨 앞으로 올리는 데 쓴다. 안 넘기면 추천 없이 그냥 돈다.
+   */
+  links?: LinkRow[];
 };
 
 /**
@@ -49,6 +55,7 @@ export function OutfitBuilder({
   initialPicks = [],
   known = [],
   folders = [],
+  links = [],
   outfit,
 }: Props) {
   const pickerRef = useRef<HTMLElement>(null);
@@ -92,11 +99,34 @@ export function OutfitBuilder({
   // 이름을 다 짓고 눌렀는데 그제서야 "이미 있다" 고 하면 늦다. 고르는 동안 알려준다.
   // (저장할 때 서버도 한 번 더 본다 — 탭을 두 개 띄워 두면 이 목록이 낡는다)
   const duplicate = findSameOutfit(outfitKey(ordered), known, outfit?.id ?? null);
-  const candidates = byCategory.get(activeSlot) ?? [];
+
+  /**
+   * **고른 옷이 불러내는 옷.** `추천할 옷 id → 왜 떴는지(고른 옷 id 들)`.
+   *
+   * 옷 상세에서 "이 바지엔 이 신발" 이라고 이어 둔 걸, 정작 코디를 만들 때는
+   * 아무도 안 쓰고 있었다. 바지를 고르면 신발 칸에서 그 신발이 맨 앞에 선다.
+   */
+  const suggested = useMemo(() => linkedTo(links, picks), [links, picks]);
+
+  /** 추천이 앞, 나머지는 원래 순서. 추천끼리는 **더 많이 불린 옷**이 앞 */
+  const candidates = useMemo(() => {
+    const all = byCategory.get(activeSlot) ?? [];
+    if (suggested.size === 0) return all;
+    return [...all].sort((one, other) => {
+      const a = suggested.get(one.id)?.length ?? 0;
+      const b = suggested.get(other.id)?.length ?? 0;
+      return b - a;
+    });
+  }, [byCategory, activeSlot, suggested]);
+
+  /** 지금 칸에 추천이 몇 벌 있는지. 없으면 안내를 안 띄운다 */
+  const suggestedHere = candidates.filter((item) => suggested.has(item.id));
 
   /** 고르면 그 분류의 **맨 겉**에 더한다. 이미 골랐으면 뺀다 */
   function toggle(itemId: string) {
-    setPicks((prev) => (prev.includes(itemId) ? prev.filter((id) => id !== itemId) : [...prev, itemId]));
+    setPicks((prev) =>
+      prev.includes(itemId) ? prev.filter((id) => id !== itemId) : [...prev, itemId],
+    );
   }
 
   function remove(itemId: string) {
@@ -122,9 +152,7 @@ export function OutfitBuilder({
       [swapped[at], swapped[to]] = [swapped[to], swapped[at]];
       // 그 분류의 자리들에 바뀐 순서를 다시 끼워 넣는다 (다른 분류는 그대로)
       let cursor = 0;
-      return prev.map((id) =>
-        byId.get(id)?.category === item.category ? swapped[cursor++] : id,
-      );
+      return prev.map((id) => (byId.get(id)?.category === item.category ? swapped[cursor++] : id));
     });
   }
 
@@ -139,7 +167,10 @@ export function OutfitBuilder({
     requestAnimationFrame(() => {
       const picker = pickerRef.current;
       if (!picker) return;
-      window.scrollTo({ top: picker.getBoundingClientRect().top + window.scrollY - 140, behavior: "instant" });
+      window.scrollTo({
+        top: picker.getBoundingClientRect().top + window.scrollY - 140,
+        behavior: "instant",
+      });
     });
   }
 
@@ -289,13 +320,13 @@ export function OutfitBuilder({
             ))}
           </div>
         </div>
-
       </section>
 
       {/* 옷 고르기 */}
       <aside
         ref={pickerRef}
-        className="scroll-mt-36 lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:sticky lg:top-32 lg:max-h-[calc(100vh-9rem)] lg:self-start lg:overflow-y-auto">
+        className="scroll-mt-36 lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:sticky lg:top-32 lg:max-h-[calc(100vh-9rem)] lg:self-start lg:overflow-y-auto"
+      >
         <h2 className="eyebrow mb-4">옷 고르기</h2>
 
         <div className="flex gap-2 overflow-x-auto pb-2 no-scrollbar">
@@ -319,32 +350,63 @@ export function OutfitBuilder({
             </Link>
           </div>
         ) : (
-          <div className="mt-4 grid grid-cols-3 gap-3 lg:grid-cols-2">
-            {candidates.map((item) => {
-              const active = picks.includes(item.id);
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => toggle(item.id)}
-                  className="group text-left"
-                >
-                  <ItemPhoto
-                    path={item.photo_path}
-                    alt={item.name}
-                    category={item.category}
-                    className={`aspect-square rounded-lg ${active ? "ring-2 ring-ink ring-offset-2" : ""}`}
-                    sizes="180px"
-                  />
-                  <p className="mt-2 truncate text-xs font-medium">{item.name}</p>
-                  <p className="flex items-center gap-1.5 truncate text-xs text-muted">
-                    <ColorDot hex={item.color_hex} size={10} />
-                    {item.color_name}
-                  </p>
-                </button>
-              );
-            })}
-          </div>
+          <>
+            {/* 왜 순서가 바뀌었는지 안 적으면 그냥 뒤죽박죽인 목록이 된다 */}
+            {suggestedHere.length > 0 ? (
+              <p className="mt-4 rounded-lg bg-mist px-3 py-2 text-xs text-muted">
+                <span className="font-medium text-ink">
+                  어울리는 {CATEGORY_META[activeSlot].label} {suggestedHere.length}개
+                </span>
+                가 앞에 있습니다. 옷 상세에서 이어 둔 것입니다.
+              </p>
+            ) : null}
+
+            <div className="mt-4 grid grid-cols-3 gap-3 lg:grid-cols-2">
+              {candidates.map((item) => {
+                const active = picks.includes(item.id);
+                // 왜 앞에 섰는지. 이름을 적어 줘야 "아, 그 바지" 하고 납득한다
+                const because = (suggested.get(item.id) ?? [])
+                  .map((id) => byId.get(id)?.name)
+                  .filter(Boolean) as string[];
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => toggle(item.id)}
+                    className="group text-left"
+                  >
+                    <span className="relative block">
+                      <ItemPhoto
+                        path={item.photo_path}
+                        alt={item.name}
+                        category={item.category}
+                        className={`aspect-square rounded-lg ${active ? "ring-2 ring-ink ring-offset-2" : ""}`}
+                        sizes="180px"
+                      />
+                      {because.length > 0 ? (
+                        <span
+                          title={`${because.join(" · ")}에 어울리는 옷`}
+                          className="absolute top-1.5 left-1.5 rounded-full bg-ink/85 px-2 py-0.5
+                            text-[10px] font-medium text-paper"
+                        >
+                          어울림
+                        </span>
+                      ) : null}
+                    </span>
+                    <p className="mt-2 truncate text-xs font-medium">{item.name}</p>
+                    {because.length > 0 ? (
+                      <p className="truncate text-xs text-muted">{because.join(" · ")}에 어울림</p>
+                    ) : (
+                      <p className="flex items-center gap-1.5 truncate text-xs text-muted">
+                        <ColorDot hex={item.color_hex} size={10} />
+                        {item.color_name}
+                      </p>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </>
         )}
       </aside>
 
@@ -354,8 +416,8 @@ export function OutfitBuilder({
           <div>
             <p className="label mb-2">착장 사진 (선택)</p>
             <p className="mb-3 text-sm text-muted">
-              실제로 입은 모습을 남겨두면 나중에 고를 때 훨씬 빠릅니다. 여러 장 올리면
-              상세에서 넘겨볼 수 있고, 첫 장이 목록에 걸립니다.
+              실제로 입은 모습을 남겨두면 나중에 고를 때 훨씬 빠릅니다. 여러 장 올리면 상세에서
+              넘겨볼 수 있고, 첫 장이 목록에 걸립니다.
             </p>
             <div className="max-w-[320px]">
               <PhotoListInput
@@ -430,7 +492,8 @@ export function OutfitBuilder({
 
           <div>
             <label className="label" htmlFor="name">
-              코디 이름 <span className="font-normal normal-case tracking-normal text-muted">(선택)</span>
+              코디 이름{" "}
+              <span className="font-normal normal-case tracking-normal text-muted">(선택)</span>
             </label>
             <input
               id="name"

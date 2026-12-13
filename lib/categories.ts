@@ -93,7 +93,18 @@ export const CATEGORY_META: Record<Category, CategoryMeta> = {
       sleeveOuter("22"),
       sleeveInner("12"),
     ],
-    kinds: ["반팔 티셔츠", "긴팔 티셔츠", "민소매", "셔츠", "블라우스", "맨투맨", "후드티", "니트", "폴로", "카라티"],
+    kinds: [
+      "반팔 티셔츠",
+      "긴팔 티셔츠",
+      "민소매",
+      "셔츠",
+      "블라우스",
+      "맨투맨",
+      "후드티",
+      "니트",
+      "폴로",
+      "카라티",
+    ],
   },
   bottom: {
     label: "하의",
@@ -124,7 +135,20 @@ export const CATEGORY_META: Record<Category, CategoryMeta> = {
     en: "Accessories",
     order: 5,
     measurements: [len("length", "길이", "40"), cm("width", "너비", "3")],
-    kinds: ["가방", "벨트", "시계", "목걸이", "반지", "팔찌", "안경", "선글라스", "스카프", "머플러", "장갑", "양말"],
+    kinds: [
+      "가방",
+      "벨트",
+      "시계",
+      "목걸이",
+      "반지",
+      "팔찌",
+      "안경",
+      "선글라스",
+      "스카프",
+      "머플러",
+      "장갑",
+      "양말",
+    ],
   },
 };
 
@@ -132,6 +156,19 @@ export const CATEGORY_META: Record<Category, CategoryMeta> = {
 export const SLOT_ORDER: Category[] = [...CATEGORIES].sort(
   (a, b) => CATEGORY_META[a].order - CATEGORY_META[b].order,
 );
+
+/**
+ * 분류 순서로 세우는 비교자 (모자 → 아우터 → 상의 → 하의 → 신발 → 액세서리).
+ *
+ * 고르는 칸들이 이름순(가나다·ABC)으로 서 있었다. 옷장은 분류로 기억하는데
+ * 목록만 글자순이라, 신발을 찾으려고 목록 전체를 훑어야 했다.
+ *
+ * 같은 분류 안에서는 **받은 순서를 그대로 둔다** — Array.prototype.sort 는
+ * 안정적이라, 부르는 쪽이 정한 순서(보통 최근에 더한 순)가 유지된다.
+ */
+export function byCategory(one: { category: Category }, other: { category: Category }) {
+  return CATEGORY_META[one.category].order - CATEGORY_META[other.category].order;
+}
 
 export function isCategory(value: unknown): value is Category {
   return typeof value === "string" && (CATEGORIES as readonly string[]).includes(value);

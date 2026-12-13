@@ -2,11 +2,12 @@
  * 잘 어울리는 옷 잇기 규칙 확인.
  *   node --experimental-strip-types bin/check-item-link.ts
  */
-import { isLinked, linkedIds, orderedPair, otherSide } from "../lib/item-link.ts";
+import { isLinked, linkedIds, linkedTo, orderedPair, otherSide } from "../lib/item-link.ts";
 
 const A = "11111111-1111-1111-1111-111111111111";
 const B = "22222222-2222-2222-2222-222222222222";
 const C = "33333333-3333-3333-3333-333333333333";
+const D = "44444444-4444-4444-4444-444444444444";
 
 const same = (one: ReturnType<typeof orderedPair>, other: ReturnType<typeof orderedPair>) =>
   one !== null && other !== null && one.item_a === other.item_a && one.item_b === other.item_b;
@@ -35,11 +36,48 @@ const checks: [string, boolean][] = [
   ["반대쪽에서도 보인다", linkedIds(rows, B).join(",") === A],
   ["세 번째 옷에서도 보인다", linkedIds(rows, C).join(",") === A],
   ["상관없는 옷은 빈 목록", linkedIds([orderedPair(B, C)!], A).length === 0],
-  ["같은 상대는 한 번만", (() => {
-    const twice = [orderedPair(A, B)!, orderedPair(B, A)!];
-    return linkedIds(twice, A).length === 1;
-  })()],
-  ["받은 순서를 지킨다", linkedIds([orderedPair(A, C)!, orderedPair(A, B)!], A).join(",") === `${C},${B}`],
+  [
+    "같은 상대는 한 번만",
+    (() => {
+      const twice = [orderedPair(A, B)!, orderedPair(B, A)!];
+      return linkedIds(twice, A).length === 1;
+    })(),
+  ],
+  [
+    "받은 순서를 지킨다",
+    linkedIds([orderedPair(A, C)!, orderedPair(A, B)!], A).join(",") === `${C},${B}`,
+  ],
+
+  // 코디 만들 때 — 고른 옷이 불러내는 옷
+  ["아무것도 안 골랐으면 권하지 않는다", linkedTo(rows, []).size === 0],
+  [
+    "고른 옷의 짝이 뜬다",
+    [...linkedTo(rows, [A]).keys()].sort().join(",") === [B, C].sort().join(","),
+  ],
+  ["왜 떴는지 같이 온다", linkedTo(rows, [A]).get(B)?.join(",") === A],
+  ["반대쪽에서 골라도 뜬다", [...linkedTo(rows, [B]).keys()].join(",") === A],
+  [
+    "이미 고른 옷도 자리를 지킨다 (누르자마자 튀면 안 된다)",
+    linkedTo(rows, [A, B]).get(B)?.join(",") === A,
+  ],
+  ["둘 다 골랐으면 서로를 가리킨다", linkedTo(rows, [A, B]).get(A)?.join(",") === B],
+  [
+    "둘이 같이 부르면 이유가 둘이다",
+    (() => {
+      // A-D, C-D 를 이어 두고 A·C 를 골랐으면 D 는 양쪽이 부른 옷이다
+      const two = [orderedPair(A, D)!, orderedPair(C, D)!];
+      return linkedTo(two, [A, C]).get(D)?.length === 2;
+    })(),
+  ],
+  [
+    "같은 줄이 두 번 와도 이유는 한 번",
+    (() => {
+      const twice = [orderedPair(A, B)!, orderedPair(B, A)!];
+      return linkedTo(twice, [A]).get(B)?.length === 1;
+    })(),
+  ],
+  ["아무 짝도 없는 옷을 골랐으면 조용하다", linkedTo([orderedPair(C, D)!], [A]).size === 0],
+  ["빈 값은 아무것도 안 부른다", linkedTo(rows, ["", "  "]).size === 0],
 
   // 이미 이어져 있는지
   ["이어져 있으면 참", isLinked(rows, A, B)],

@@ -6,18 +6,20 @@ import { OutfitBuilder } from "@/components/outfit-builder";
 import { CATEGORIES } from "@/lib/categories";
 import { outfitKey, type KnownOutfit } from "@/lib/outfit-key";
 import { outfitTitle } from "@/lib/outfit-title";
-import { getItems, getOutfit, getOutfitFolders, getOutfits } from "@/lib/data";
+import { getAllLinks, getItems, getOutfit, getOutfitFolders, getOutfits } from "@/lib/data";
 import { getUser } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "코디 만들기" };
 
 export default async function StudioPage({ searchParams }: PageProps<"/studio">) {
   const params = await searchParams;
-  const [items, user, outfits, folders] = await Promise.all([
+  const [items, user, outfits, folders, links] = await Promise.all([
     getItems({ sort: "recent" }),
     getUser(),
     getOutfits(),
     getOutfitFolders(),
+    // 이어 둔 짝. 고른 옷이 불러내는 옷을 맨 앞에 세우는 데 쓴다 (schema.sql 21)
+    getAllLinks(),
   ]);
   if (!user) redirect("/login?next=/studio");
 
@@ -92,6 +94,7 @@ export default async function StudioPage({ searchParams }: PageProps<"/studio">)
           initialPicks={picks}
           known={known}
           folders={folders}
+          links={links.rows}
           outfit={
             editing
               ? {

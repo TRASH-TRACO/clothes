@@ -17,6 +17,10 @@ import type { Item } from "@/lib/types";
  *
  * 이미 이어 둔 옷과 자기 자신은 목록에서 뺀다. 고를 수 없는 걸 보여 주면
  * 눌러 보고 나서야 안 되는 걸 알게 된다.
+ *
+ * 목록은 **분류별로 묶여서** 온다 (부르는 쪽이 세운다). 예전에는 이름순이라
+ * 신발을 찾으려고 목록 전체를 훑어야 했다 — 옷장은 분류로 기억하는데 목록만
+ * 글자순이었다.
  */
 export function ItemLinkPicker({
   itemId,
@@ -33,8 +37,10 @@ export function ItemLinkPicker({
       candidates.map((item) => ({
         value: item.id,
         label: item.name,
-        hint: [item.brand, CATEGORY_META[item.category].label].filter(Boolean).join(" · "),
-        keywords: item.subcategory ?? undefined,
+        // 분류는 머리글에 이미 있다. 여기는 그 분류 안에서 가르는 말만 적는다
+        hint: [item.brand, item.subcategory].filter(Boolean).join(" · "),
+        // 머리글로 옮긴 말도 찾을 때는 걸려야 한다
+        keywords: [item.subcategory, CATEGORY_META[item.category].label].filter(Boolean).join(" "),
         group: CATEGORY_META[item.category].label,
         preview: (
           <ItemPhoto

@@ -133,8 +133,7 @@ function toOutfit(row: OutfitRow): OutfitWithItems {
   const items = [...row.outfit_items]
     .sort(
       (a, b) =>
-        (rank.get(a.slot) ?? 99) - (rank.get(b.slot) ?? 99) ||
-        (a.layer ?? 0) - (b.layer ?? 0),
+        (rank.get(a.slot) ?? 99) - (rank.get(b.slot) ?? 99) || (a.layer ?? 0) - (b.layer ?? 0),
     )
     .map((entry) => ({ slot: entry.slot, layer: entry.layer ?? 0, item: entry.items }));
   return { ...row, items };
@@ -225,7 +224,9 @@ export function isCheckViolation(error: { code?: string } | null) {
 
 type WearLogRow = WearLog & {
   outfits:
-    | (Pick<Outfit, "id" | "name" | "photo_path"> & { outfit_items: { items: { name: string } | null }[] })
+    | (Pick<Outfit, "id" | "name" | "photo_path"> & {
+        outfit_items: { items: { name: string } | null }[];
+      })
     | null;
   wear_log_items: { items: Item | null }[];
 };
@@ -258,21 +259,19 @@ function toWearLog(row: WearLogRow): WearLogWithItems {
 }
 
 /** 달력 한 판에 뿌릴 기록. from/to 는 YYYY-MM-DD (양 끝 포함) */
-export const getWearLogs = cache(
-  async (from: string, to: string): Promise<WearLogWithItems[]> => {
-    if (!isSupabaseConfigured()) return [];
-    const supabase = await createClient();
-    const { data, error } = await supabase
-      .from("wear_logs")
-      .select(WEAR_SELECT)
-      .gte("worn_on", from)
-      .lte("worn_on", to)
-      .order("worn_on", { ascending: true });
-    if (isMissingTable(error)) return [];
-    if (error) throw new Error(error.message);
-    return ((data ?? []) as WearLogRow[]).map(toWearLog);
-  },
-);
+export const getWearLogs = cache(async (from: string, to: string): Promise<WearLogWithItems[]> => {
+  if (!isSupabaseConfigured()) return [];
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("wear_logs")
+    .select(WEAR_SELECT)
+    .gte("worn_on", from)
+    .lte("worn_on", to)
+    .order("worn_on", { ascending: true });
+  if (isMissingTable(error)) return [];
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as WearLogRow[]).map(toWearLog);
+});
 
 /**
  * "이 날씨와 비슷했던 날" 을 고를 때 쓸 후보 전부.
@@ -333,6 +332,25 @@ export const getLinkedItems = cache(
     return { ready: true, rows, items: found };
   },
 );
+
+/**
+ * 이어 둔 짝 **전부**. 코디 만들 때 "고른 옷과 어울리는 것" 을 띄우려고 쓴다.
+ *
+ * 한 벌씩 묻지 않는다 (getLinkedItems). 코디 보드는 고를 때마다 짝이 바뀌는데
+ * 그때마다 서버를 부르면 누를 때마다 기다리게 된다. 줄 하나가 uuid 둘이라
+ * 수천 벌을 이어 둬도 한 번에 받아 들고 있을 만하다.
+ *
+ * 표가 아직 없으면 ready:false 로 돌아온다 (schema.sql 21 을 안 돌린 상태).
+ * 그때는 코디 화면이 추천 없이 그대로 돈다.
+ */
+export const getAllLinks = cache(async (): Promise<{ ready: boolean; rows: LinkRow[] }> => {
+  if (!isSupabaseConfigured()) return { ready: false, rows: [] };
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("item_links").select("item_a, item_b");
+  if (isMissingTable(error)) return { ready: false, rows: [] };
+  if (error) return { ready: true, rows: [] };
+  return { ready: true, rows: (data ?? []) as LinkRow[] };
+});
 
 export const getWearPool = cache(async (): Promise<WearCandidate[]> => {
   if (!isSupabaseConfigured()) return [];
@@ -518,10 +536,7 @@ export const hasBasePlace = cache(async (): Promise<boolean> => {
   const supabase = await createClient();
   // 지역은 안 정하고 API 키만 넣어도 한 줄이 생긴다. 줄이 있는지가 아니라
   // 지역이 적혀 있는지를 봐야 한다.
-  const { data, error } = await supabase
-    .from("user_settings")
-    .select("place_name")
-    .maybeSingle();
+  const { data, error } = await supabase.from("user_settings").select("place_name").maybeSingle();
   return !error && Boolean(data?.place_name);
 });
 
