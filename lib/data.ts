@@ -308,28 +308,30 @@ const POOL_DAYS = 400;
  * 통째로 숨겨서, 눌러 봐야 안 되는 단추를 안 보여준다.
  */
 export const getLinkedItems = cache(
-  async (itemId: string): Promise<{ ready: boolean; rows: LinkRow[]; items: Item[] }> => {
-    if (!isSupabaseConfigured()) return { ready: false, rows: [], items: [] };
+  async (
+    itemId: string,
+  ): Promise<{ ready: boolean; rows: LinkRow[]; items: Item[]; clashes: Item[] }> => {
+    if (!isSupabaseConfigured()) return { ready: false, rows: [], items: [], clashes: [] };
     const supabase = await createClient();
 
-    const { data, error } = await supabase
-      .from("item_links")
-      .select("item_a, item_b")
-      .or(`item_a.eq.${itemId},item_b.eq.${itemId}`);
+    const { ready, rows } = await readLinks(supabase, itemId);
+    if (!ready) return { ready: false, rows: [], items: [], clashes: [] };
 
-    if (isMissingTable(error)) return { ready: false, rows: [], items: [] };
-    if (error) return { ready: true, rows: [], items: [] };
-
-    const rows = (data ?? []) as LinkRow[];
-    const ids = linkedIds(rows, itemId);
-    if (ids.length === 0) return { ready: true, rows, items: [] };
+    const match = linkedIds(rows, itemId, "match");
+    const clash = linkedIds(rows, itemId, "clash");
+    const ids = [...match, ...clash];
+    if (ids.length === 0) return { ready: true, rows, items: [], clashes: [] };
 
     const { data: items } = await supabase.from("items").select("*").in("id", ids);
+    const byId = new Map(((items ?? []) as Item[]).map((one) => [one.id, one]));
     // 이어 둔 순서가 아니라 이름 순으로 보여준다. 목록이 들쭉날쭉하지 않게
-    const found = ((items ?? []) as Item[]).sort((one, other) =>
-      one.name.localeCompare(other.name, "ko"),
-    );
-    return { ready: true, rows, items: found };
+    const pick = (list: string[]) =>
+      list
+        .map((id) => byId.get(id))
+        .filter((one): one is Item => Boolean(one))
+        .sort((one, other) => one.name.localeCompare(other.name, "ko"));
+
+    return { ready: true, rows, items: pick(match), clashes: pick(clash) };
   },
 );
 
@@ -345,12 +347,33 @@ export const getLinkedItems = cache(
  */
 export const getAllLinks = cache(async (): Promise<{ ready: boolean; rows: LinkRow[] }> => {
   if (!isSupabaseConfigured()) return { ready: false, rows: [] };
-  const supabase = await createClient();
-  const { data, error } = await supabase.from("item_links").select("item_a, item_b");
+  return readLinks(await createClient());
+});
+
+/**
+ * 이어 둔 줄 읽기.
+ *
+ * `kind` 칸은 schema.sql **23 번을 돌려야** 생긴다. 안 돌린 서버에 그 칸을
+ * 달라고 하면 줄이 하나도 안 온다 — 그러면 이어 둔 게 통째로 사라진 것처럼
+ * 보인다. 그래서 칸이 없다고 하면 칸 없이 한 번 더 묻는다. 그렇게 받은 줄은
+ * 전부 `match` 로 읽힌다 (lib/item-link.ts 의 rowKind).
+ */
+async function readLinks(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  itemId?: string,
+): Promise<{ ready: boolean; rows: LinkRow[] }> {
+  const ask = (columns: string) => {
+    const query = supabase.from("item_links").select(columns);
+    return itemId ? query.or(`item_a.eq.${itemId},item_b.eq.${itemId}`) : query;
+  };
+
+  let { data, error } = await ask("item_a, item_b, kind");
+  if (isMissingColumn(error)) ({ data, error } = await ask("item_a, item_b"));
+
   if (isMissingTable(error)) return { ready: false, rows: [] };
   if (error) return { ready: true, rows: [] };
-  return { ready: true, rows: (data ?? []) as LinkRow[] };
-});
+  return { ready: true, rows: (data ?? []) as unknown as LinkRow[] };
+}
 
 export const getWearPool = cache(async (): Promise<WearCandidate[]> => {
   if (!isSupabaseConfigured()) return [];

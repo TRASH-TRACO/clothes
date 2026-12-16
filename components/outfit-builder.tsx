@@ -10,7 +10,7 @@ import { ItemPhoto } from "@/components/item-photo";
 import { RatingPicker } from "@/components/feedback-picker";
 import { PhotoListInput } from "@/components/photo-list-input";
 import { CATEGORY_META, SLOT_ORDER, type Category } from "@/lib/categories";
-import { linkedTo, type LinkRow } from "@/lib/item-link";
+import { clashesAmong, linkedTo, type LinkRow } from "@/lib/item-link";
 import { findSameOutfit, outfitKey, type KnownOutfit } from "@/lib/outfit-key";
 import { outfitPhotos } from "@/lib/photos";
 import { photoUrl } from "@/lib/supabase/env";
@@ -108,19 +108,28 @@ export function OutfitBuilder({
    */
   const suggested = useMemo(() => linkedTo(links, picks), [links, picks]);
 
-  /** 추천이 앞, 나머지는 원래 순서. 추천끼리는 **더 많이 불린 옷**이 앞 */
+  /** 반대쪽 — 고른 옷과 **안 어울린다**고 적어 둔 옷 (schema.sql 23) */
+  const avoided = useMemo(() => linkedTo(links, picks, "clash"), [links, picks]);
+
+  /**
+   * 어울리는 게 앞, 안 어울리는 게 맨 뒤, 나머지는 원래 자리.
+   *
+   * 안 어울리는 걸 목록에서 **빼지는 않는다.** 적어 둔 건 어디까지나 지난번
+   * 감상이고, 오늘은 그렇게 입고 싶을 수도 있다. 뒤로 밀어 두고 표시만 한다.
+   */
   const candidates = useMemo(() => {
     const all = byCategory.get(activeSlot) ?? [];
-    if (suggested.size === 0) return all;
-    return [...all].sort((one, other) => {
-      const a = suggested.get(one.id)?.length ?? 0;
-      const b = suggested.get(other.id)?.length ?? 0;
-      return b - a;
-    });
-  }, [byCategory, activeSlot, suggested]);
+    if (suggested.size === 0 && avoided.size === 0) return all;
+    const rank = (id: string) =>
+      avoided.has(id) ? 1 : suggested.has(id) ? -(suggested.get(id)?.length ?? 1) : 0;
+    return [...all].sort((one, other) => rank(one.id) - rank(other.id));
+  }, [byCategory, activeSlot, suggested, avoided]);
 
   /** 지금 칸에 추천이 몇 벌 있는지. 없으면 안내를 안 띄운다 */
   const suggestedHere = candidates.filter((item) => suggested.has(item.id));
+
+  /** 고른 것들끼리 안 어울리는 짝. 다 짜고 나서 알면 늦다 */
+  const clashes = useMemo(() => clashesAmong(links, picks), [links, picks]);
 
   /** 고르면 그 분류의 **맨 겉**에 더한다. 이미 골랐으면 뺀다 */
   function toggle(itemId: string) {
@@ -357,15 +366,16 @@ export function OutfitBuilder({
                 <span className="font-medium text-ink">
                   어울리는 {CATEGORY_META[activeSlot].label} {suggestedHere.length}개
                 </span>
-                가 앞에 있습니다. 옷 상세에서 이어 둔 것입니다.
+                가 앞에 있습니다. 옷 상세에서 적어 둔 것입니다.
               </p>
             ) : null}
 
             <div className="mt-4 grid grid-cols-3 gap-3 lg:grid-cols-2">
               {candidates.map((item) => {
                 const active = picks.includes(item.id);
-                // 왜 앞에 섰는지. 이름을 적어 줘야 "아, 그 바지" 하고 납득한다
-                const because = (suggested.get(item.id) ?? [])
+                // 왜 앞뒤로 갔는지. 이름을 적어 줘야 "아, 그 바지" 하고 납득한다
+                const clash = avoided.has(item.id);
+                const because = ((clash ? avoided : suggested).get(item.id) ?? [])
                   .map((id) => byId.get(id)?.name)
                   .filter(Boolean) as string[];
                 return (
@@ -385,17 +395,20 @@ export function OutfitBuilder({
                       />
                       {because.length > 0 ? (
                         <span
-                          title={`${because.join(" · ")}에 어울리는 옷`}
-                          className="absolute top-1.5 left-1.5 rounded-full bg-ink/85 px-2 py-0.5
-                            text-[10px] font-medium text-paper"
+                          title={`${because.join(" · ")}에 ${clash ? "안 어울리는" : "어울리는"} 옷`}
+                          className={`absolute top-1.5 left-1.5 rounded-full px-2 py-0.5
+                            text-[10px] font-medium text-paper
+                            ${clash ? "bg-accent/85" : "bg-ink/85"}`}
                         >
-                          어울림
+                          {clash ? "안 어울림" : "어울림"}
                         </span>
                       ) : null}
                     </span>
                     <p className="mt-2 truncate text-xs font-medium">{item.name}</p>
                     {because.length > 0 ? (
-                      <p className="truncate text-xs text-muted">{because.join(" · ")}에 어울림</p>
+                      <p className="truncate text-xs text-muted">
+                        {because.join(" · ")}에 {clash ? "안 어울림" : "어울림"}
+                      </p>
                     ) : (
                       <p className="flex items-center gap-1.5 truncate text-xs text-muted">
                         <ColorDot hex={item.color_hex} size={10} />
@@ -522,6 +535,22 @@ export function OutfitBuilder({
               className="field max-w-md resize-none"
             />
           </div>
+
+          {/*
+            고른 것들끼리 안 어울린다고 적어 둔 게 있으면 일러준다.
+            **막지는 않는다** — 적어 둔 건 지난번 감상이고, 오늘은 그렇게 입고
+            싶을 수도 있다. 저장 단추도 그대로 눌린다.
+          */}
+          {clashes.length > 0 ? (
+            <p role="status" className="rounded-xl bg-mist px-5 py-4 text-sm">
+              <span className="font-semibold">안 어울린다고 적어 두신 짝이 있습니다.</span>
+              {clashes.map(([one, other]) => (
+                <span key={`${one}|${other}`} className="mt-1 block text-muted">
+                  {byId.get(one)?.name ?? "?"} · {byId.get(other)?.name ?? "?"}
+                </span>
+              ))}
+            </p>
+          ) : null}
 
           {duplicate ? (
             <p role="status" className="rounded-xl bg-mist px-5 py-4 text-sm">

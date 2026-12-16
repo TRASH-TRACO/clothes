@@ -2,7 +2,17 @@
  * 잘 어울리는 옷 잇기 규칙 확인.
  *   node --experimental-strip-types bin/check-item-link.ts
  */
-import { isLinked, linkedIds, linkedTo, orderedPair, otherSide } from "../lib/item-link.ts";
+import {
+  clashesAmong,
+  isLinkKind,
+  isLinked,
+  linkKind,
+  linkedIds,
+  linkedTo,
+  orderedPair,
+  otherSide,
+  rowKind,
+} from "../lib/item-link.ts";
 
 const A = "11111111-1111-1111-1111-111111111111";
 const B = "22222222-2222-2222-2222-222222222222";
@@ -13,6 +23,12 @@ const same = (one: ReturnType<typeof orderedPair>, other: ReturnType<typeof orde
   one !== null && other !== null && one.item_a === other.item_a && one.item_b === other.item_b;
 
 const rows = [orderedPair(A, B)!, orderedPair(A, C)!];
+
+/** A-B 는 잘 어울리고, A-C 는 안 어울린다 */
+const mixed = [
+  { ...orderedPair(A, B)!, kind: "match" as const },
+  { ...orderedPair(A, C)!, kind: "clash" as const },
+];
 
 const checks: [string, boolean][] = [
   // 한 줄이 양쪽을 다 뜻한다 — 이게 이 파일의 전부다
@@ -84,6 +100,34 @@ const checks: [string, boolean][] = [
   ["거꾸로 물어도 참", isLinked(rows, B, A)],
   ["안 이었으면 거짓", !isLinked(rows, B, C)],
   ["같은 옷끼리는 거짓", !isLinked(rows, A, A)],
+
+  // 무슨 사이인지 (schema.sql 23)
+  ["안 적힌 줄은 잘 어울리는 쪽이다", rowKind(orderedPair(A, B)!) === "match"],
+  [
+    "모르는 값도 잘 어울리는 쪽으로 읽는다",
+    rowKind({ ...orderedPair(A, B)!, kind: "???" as never }) === "match",
+  ],
+  ["아는 값만 받는다", isLinkKind("match") && isLinkKind("clash") && !isLinkKind("meh")],
+
+  ["어울리는 것만 모은다", linkedIds(mixed, A, "match").join(",") === B],
+  ["안 어울리는 것만 모은다", linkedIds(mixed, A, "clash").join(",") === C],
+  ["기본은 어울리는 쪽", linkedIds(mixed, A).join(",") === B],
+
+  ["두 옷 사이에 적힌 걸 읽는다", linkKind(mixed, A, C) === "clash"],
+  ["거꾸로 물어도 같다", linkKind(mixed, C, A) === "clash"],
+  ["아무것도 안 적혔으면 null", linkKind(mixed, B, C) === null],
+  ["어느 쪽이든 적혀 있으면 이어진 것이다", isLinked(mixed, A, C) && isLinked(mixed, A, B)],
+
+  // 코디 만들 때 — 반대쪽
+  ["안 어울리는 것도 불러낸다", linkedTo(mixed, [A], "clash").get(C)?.join(",") === A],
+  ["어울리는 쪽에는 안 섞인다", !linkedTo(mixed, [A], "match").has(C)],
+
+  // 고른 것들끼리 부딪히는지
+  ["둘 다 골랐으면 일러준다", clashesAmong(mixed, [A, C]).length === 1],
+  ["한쪽만 골랐으면 조용하다", clashesAmong(mixed, [A]).length === 0],
+  ["잘 어울리는 짝은 안 센다", clashesAmong(mixed, [A, B]).length === 0],
+  ["같은 짝은 한 번만 센다", clashesAmong([mixed[1], mixed[1]], [A, C]).length === 1],
+  ["작은 id 가 왼쪽으로 온다", clashesAmong(mixed, [A, C])[0][0] === A],
 ];
 
 let failed = 0;

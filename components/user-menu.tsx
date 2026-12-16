@@ -24,6 +24,23 @@ type Props = {
  * 열고 닫는 규칙은 셋이다 — 바깥을 누르면 닫히고, Esc 로 닫히고, 안에서 뭘
  * 고르면 닫힌다. 셋 다 없으면 한 번 연 판이 계속 따라다닌다.
  */
+/**
+ * 로그아웃할 때 담아 둔 화면·사진을 비운다.
+ *
+ * 서비스 워커가 끊겼을 때 쓰려고 화면을 담아 두는데 (public/sw.js), 거기엔
+ * **그 사람 옷장이 그대로 들어 있다.** 안 비우면 다음 사람이 비행기 모드로
+ * 열었을 때 남의 옷이 뜬다.
+ *
+ * 로그아웃을 막지는 않는다 — 워커가 없거나 메시지가 안 가도 로그아웃은 된다.
+ */
+function forgetCached() {
+  try {
+    navigator.serviceWorker?.controller?.postMessage("clear-cache");
+  } catch {
+    // 사파리 비공개 탭처럼 워커가 아예 없는 곳이 있다
+  }
+}
+
 export function UserMenu({ name, email, avatarPath }: Props) {
   const [open, setOpen] = useState(false);
   const boxRef = useRef<HTMLDivElement>(null);
@@ -106,7 +123,7 @@ export function UserMenu({ name, email, avatarPath }: Props) {
             설정
           </Link>
 
-          <form action={signOut}>
+          <form action={signOut} onSubmit={forgetCached}>
             <button
               type="submit"
               role="menuitem"

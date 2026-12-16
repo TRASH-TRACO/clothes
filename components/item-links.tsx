@@ -9,14 +9,14 @@ import { CATEGORY_META } from "@/lib/categories";
 import type { Item } from "@/lib/types";
 
 /**
- * 잘 어울리는 옷 잇는 칸.
+ * 옷끼리 **무슨 사이인지** 적어 두는 칸.
  *
  * 고르는 건 다른 데서 쓰는 그 칸을 그대로 쓴다 (`components/picker.tsx`) —
  * 옷이 늘면 이름을 알아도 한참 찾아 내려가야 하고, 옷은 이름보다 생김새로
  * 기억하기 때문에 그림이 같이 떠야 한다.
  *
- * 이미 이어 둔 옷과 자기 자신은 목록에서 뺀다. 고를 수 없는 걸 보여 주면
- * 눌러 보고 나서야 안 되는 걸 알게 된다.
+ * 한 짝은 **둘 중 하나**다 — 잘 어울리거나, 안 어울리거나. 그래서 어느 쪽으로든
+ * 이미 적어 둔 옷과 자기 자신은 목록에서 뺀다. 바꾸려면 끊고 다시 적는다.
  *
  * 목록은 **분류별로 묶여서** 온다 (부르는 쪽이 세운다). 예전에는 이름순이라
  * 신발을 찾으려고 목록 전체를 훑어야 했다 — 옷장은 분류로 기억하는데 목록만
@@ -57,7 +57,7 @@ export function ItemLinkPicker({
   );
 
   if (candidates.length === 0) {
-    return <p className="text-sm text-muted">이을 만한 다른 옷이 없습니다.</p>;
+    return <p className="text-sm text-muted">적어 둘 만한 다른 옷이 없습니다.</p>;
   }
 
   return (
@@ -66,15 +66,35 @@ export function ItemLinkPicker({
       <input type="hidden" name="other" value={picked} />
       <Picker
         id="link-other"
-        title="어떤 옷과 어울리나요?"
+        title="어떤 옷과의 사이인가요?"
         value={picked}
         options={options}
         onChange={setPicked}
         placeholder="옷 고르기"
-        className="min-w-[200px] flex-1"
+        className="min-w-[200px] basis-full sm:basis-auto sm:flex-1"
       />
-      <button type="submit" disabled={!picked} className="btn-dark px-5 py-3">
-        잇기
+      {/*
+        고른 뒤에 **무슨 사이인지** 를 누른다. 칸을 둘로 나누지 않은 이유는,
+        어느 쪽이든 고르는 목록이 같고 한 짝은 둘 중 하나이기 때문이다.
+        단추 이름이 그대로 저장되는 값이다 (name="kind").
+      */}
+      <button
+        type="submit"
+        name="kind"
+        value="match"
+        disabled={!picked}
+        className="btn-dark px-5 py-3"
+      >
+        잘 어울림
+      </button>
+      <button
+        type="submit"
+        name="kind"
+        value="clash"
+        disabled={!picked}
+        className="btn-light px-5 py-3"
+      >
+        안 어울림
       </button>
     </form>
   );

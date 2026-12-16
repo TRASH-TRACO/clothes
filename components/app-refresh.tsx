@@ -3,8 +3,18 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useSyncExternalStore, useTransition } from "react";
 
-/** 돌아올 때마다 부르면 과하다. 이 간격 안에 다시 오면 건너뛴다 */
-const MIN_GAP_MS = 30_000;
+/**
+ * 돌아올 때마다 부르면 과하다. 이 간격 안에 다시 오면 건너뛴다.
+ *
+ * 30초였다. 다른 앱을 31초만 보고 와도 화면 전체를 서버에서 다시 받았다 —
+ * 폰은 알림 하나 보고 돌아오는 일이 잦아서, 하루에도 수십 번 다시 불렀다.
+ *
+ * 5분으로 맞춘 건 클라이언트 라우터 캐시(next.config.ts 의 staleTimes)와 같은
+ * 시간이기 때문이다. 그 안에서는 어차피 서버에 안 묻는다.
+ * 그보다 빨리 보고 싶으면 옆에 있는 새로고침 단추가 바로 부른다 (force).
+ * 내가 고친 내용은 서버 액션의 revalidatePath 가 즉시 반영한다.
+ */
+const MIN_GAP_MS = 300_000;
 
 const MEDIA = "(display-mode: standalone)";
 
@@ -36,6 +46,9 @@ export function AppRefresh({ className = "" }: { className?: string }) {
 
   const refresh = useCallback(
     (force = false) => {
+      // 끊긴 채로 부르면 받아 올 것도 없이 화면만 비운다.
+      // 서비스 워커가 담아 둔 화면을 보고 있을 수도 있다 (public/sw.js)
+      if (!navigator.onLine) return;
       const now = Date.now();
       if (!force && now - lastRun.current < MIN_GAP_MS) return;
       lastRun.current = now;
@@ -49,11 +62,16 @@ export function AppRefresh({ className = "" }: { className?: string }) {
       if (document.visibilityState === "visible") refresh();
     };
 
+    // 연결이 돌아오면 한 번은 꼭 맞춘다. 끊긴 동안 본 건 담아 둔 화면이다
+    const onBack = () => refresh(true);
+
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("focus", onVisible);
+    window.addEventListener("online", onBack);
     return () => {
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("focus", onVisible);
+      window.removeEventListener("online", onBack);
     };
   }, [refresh]);
 

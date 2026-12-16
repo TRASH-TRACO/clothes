@@ -606,3 +606,15 @@ alter table public.user_settings
   add column if not exists nickname text check (nickname is null or char_length(nickname) between 1 and 20),
   -- 옷 사진과 같은 버킷·같은 규칙 (<user_id>/<uuid>.jpg)
   add column if not exists avatar_path text;
+
+-- 23. 안 어울리는 옷 ----------------------------------------------------
+-- 21번에서 이어 둔 줄에 **무슨 사이인지**를 적는다.
+--
+-- 표를 따로 만들지 않았다. 한 짝은 둘 중 하나지 둘 다일 수 없는데, 표가 둘이면
+-- 같은 짝이 양쪽에 들어가는 날이 온다. 칸 하나를 더하면 기본키가 그걸 막는다.
+--
+-- 'match' = 잘 어울린다, 'clash' = 안 어울린다.
+-- 예전에 이어 둔 줄은 전부 'match' 가 된다 (default).
+alter table public.item_links
+  add column if not exists kind text not null default 'match'
+    check (kind in ('match', 'clash'));
