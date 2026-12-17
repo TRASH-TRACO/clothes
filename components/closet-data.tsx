@@ -2,9 +2,21 @@
 
 import { createContext, useContext, useMemo, type ReactNode } from "react";
 
+import type { LinkRow } from "@/lib/item-link";
 import type { Item, OutfitWithItems } from "@/lib/types";
 
-type ClosetData = { items: Item[]; outfits: OutfitWithItems[] };
+type ClosetData = {
+  items: Item[];
+  outfits: OutfitWithItems[];
+  /**
+   * 옷끼리 적어 둔 사이 (잘 어울림 · 안 어울림).
+   *
+   * 옷·코디와 같이 둔다 — 날짜를 옮겨 다녀도 안 바뀌는 값이라 레이아웃에서
+   * 한 번만 받으면 된다. 날짜를 누를 때마다 서버를 부르면 누를 때마다
+   * 기다리게 된다.
+   */
+  links: LinkRow[];
+};
 
 const Ctx = createContext<ClosetData | null>(null);
 
@@ -16,9 +28,10 @@ const Ctx = createContext<ClosetData | null>(null);
 export function ClosetDataProvider({
   items,
   outfits,
+  links,
   children,
 }: ClosetData & { children: ReactNode }) {
-  const value = useMemo(() => ({ items, outfits }), [items, outfits]);
+  const value = useMemo(() => ({ items, outfits, links }), [items, outfits, links]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useState } from "react";
+import { useActionState, useMemo, useState } from "react";
 
 import { useClosetData } from "@/components/closet-data";
 import { ItemPhoto } from "@/components/item-photo";
@@ -12,17 +12,12 @@ import { PlacePicker } from "@/components/place-picker";
 import { deleteWearLog } from "@/app/actions/wear";
 import { ConfirmForm } from "@/components/confirm-form";
 import { CATEGORIES, CATEGORY_META, type Category } from "@/lib/categories";
+import { clashesAmong, linkedTo } from "@/lib/item-link";
 import type { Place } from "@/lib/places";
 import { outfitTitle } from "@/lib/outfit-title";
 import { dayLabel } from "@/lib/calendar";
 import { weatherLabel } from "@/lib/weather-codes";
-import type {
-  ActionState,
-  Item,
-  OutfitWithItems,
-  SimilarDay,
-  WearLogWithItems,
-} from "@/lib/types";
+import type { ActionState, Item, OutfitWithItems, SimilarDay, WearLogWithItems } from "@/lib/types";
 
 type Props = {
   date: string;
@@ -40,7 +35,7 @@ type Props = {
 
 export function WearForm({ date, log, basePlace, place, action, onCancel, similar }: Props) {
   // 어느 날짜든 같은 목록이라 캘린더 레이아웃에서 한 번 받아둔 것을 쓴다
-  const { items, outfits } = useClosetData();
+  const { items, outfits, links } = useClosetData();
   const [state, formAction, pending] = useActionState<ActionState, FormData>(action, null);
 
   const [outfitId, setOutfitId] = useState<string | null>(log?.outfit_id ?? null);
@@ -60,9 +55,7 @@ export function WearForm({ date, log, basePlace, place, action, onCancel, simila
     setOutfitId(outfit.id);
     setPicked(
       new Set(
-        outfit.items
-          .map((entry) => entry.item?.id)
-          .filter((id): id is string => Boolean(id)),
+        outfit.items.map((entry) => entry.item?.id).filter((id): id is string => Boolean(id)),
       ),
     );
   }
@@ -78,7 +71,35 @@ export function WearForm({ date, log, basePlace, place, action, onCancel, simila
     setOutfitId(null);
   }
 
-  const visible = filter === "all" ? items : items.filter((item) => item.category === filter);
+  /**
+   * 고른 옷이 불러내는 옷 — 코디 만들기와 같은 규칙이다
+   * (components/outfit-builder.tsx, lib/item-link.ts).
+   *
+   * 달력에서 그날 입은 걸 적을 때가 **제일 많이 고르는 자리**인데 여기만
+   * 아무 도움이 없었다. 바지를 고르면 어울린다고 적어 둔 신발이 앞으로 온다.
+   */
+  const pickedIds = useMemo(() => [...picked], [picked]);
+  const suggested = useMemo(() => linkedTo(links, pickedIds), [links, pickedIds]);
+  const avoided = useMemo(() => linkedTo(links, pickedIds, "clash"), [links, pickedIds]);
+  /** 고른 것들끼리 안 어울리는 짝. 다 적고 나서 알면 늦다 */
+  const clashes = useMemo(() => clashesAmong(links, pickedIds), [links, pickedIds]);
+
+  const byId = useMemo(() => new Map(items.map((item) => [item.id, item])), [items]);
+
+  /**
+   * 어울리는 게 앞, 안 어울리는 게 맨 뒤, 나머지는 원래 자리.
+   * 목록에서 빼지는 않는다 — 적어 둔 건 지난번 감상이고, 그날은 그렇게 입었을 수 있다.
+   */
+  const visible = useMemo(() => {
+    const list = filter === "all" ? items : items.filter((item) => item.category === filter);
+    if (suggested.size === 0 && avoided.size === 0) return list;
+    const rank = (id: string) =>
+      avoided.has(id) ? 1 : suggested.has(id) ? -(suggested.get(id)?.length ?? 1) : 0;
+    return [...list].sort((one, other) => rank(one.id) - rank(other.id));
+  }, [items, filter, suggested, avoided]);
+
+  /** 지금 보이는 목록에 추천이 몇 벌 있는지. 없으면 안내를 안 띄운다 */
+  const suggestedHere = visible.filter((item) => suggested.has(item.id)).length;
 
   return (
     <>
@@ -179,6 +200,27 @@ export function WearForm({ date, log, basePlace, place, action, onCancel, simila
             ))}
           </div>
 
+          {/* 왜 순서가 바뀌었는지 안 적으면 그냥 뒤죽박죽인 목록이 된다 */}
+          {suggestedHere > 0 ? (
+            <p className="mt-4 rounded-lg bg-mist px-3 py-2 text-xs text-muted">
+              <span className="font-medium text-ink">어울리는 옷 {suggestedHere}개</span>가 앞에
+              있습니다. 옷 상세에서 적어 둔 것입니다.
+            </p>
+          ) : null}
+
+          {/* 막지는 않는다. 적어 둔 건 지난번 감상이고, 그날은 그렇게 입었을 수 있다 */}
+          {clashes.length > 0 ? (
+            <p role="status" className="mt-2 rounded-lg bg-mist px-3 py-2 text-xs text-muted">
+              <span className="font-medium text-ink">안 어울린다고 적어 두신 짝</span>이 있습니다 —{" "}
+              {clashes
+                .map(
+                  ([one, other]) =>
+                    `${byId.get(one)?.name ?? "?"} · ${byId.get(other)?.name ?? "?"}`,
+                )
+                .join(", ")}
+            </p>
+          ) : null}
+
           {visible.length === 0 ? (
             <p className="mt-6 rounded-xl bg-mist px-6 py-12 text-center text-muted">
               고를 옷이 없습니다.{" "}
@@ -190,6 +232,11 @@ export function WearForm({ date, log, basePlace, place, action, onCancel, simila
             <div className="mt-6 grid grid-cols-3 gap-x-3 gap-y-6 sm:grid-cols-4 lg:grid-cols-6">
               {visible.map((item) => {
                 const active = picked.has(item.id);
+                // 왜 앞뒤로 갔는지. 이름을 적어 줘야 "아, 그 바지" 하고 납득한다
+                const clash = avoided.has(item.id);
+                const because = ((clash ? avoided : suggested).get(item.id) ?? [])
+                  .map((id) => byId.get(id)?.name)
+                  .filter(Boolean) as string[];
                 return (
                   <button
                     key={item.id}
@@ -198,22 +245,37 @@ export function WearForm({ date, log, basePlace, place, action, onCancel, simila
                     aria-pressed={active}
                     className="text-left"
                   >
-                    <ItemPhoto
-                      path={item.photo_path}
-                      alt={item.name}
-                      category={item.category}
-                      className={`aspect-square rounded-xl ${
-                        active ? "ring-2 ring-ink ring-offset-2" : ""
-                      }`}
-                      sizes="(max-width: 640px) 30vw, 160px"
-                    />
+                    <span className="relative block">
+                      <ItemPhoto
+                        path={item.photo_path}
+                        alt={item.name}
+                        category={item.category}
+                        className={`aspect-square rounded-xl ${
+                          active ? "ring-2 ring-ink ring-offset-2" : ""
+                        }`}
+                        sizes="(max-width: 640px) 30vw, 160px"
+                      />
+                      {because.length > 0 ? (
+                        <span
+                          title={`${because.join(" · ")}에 ${clash ? "안 어울리는" : "어울리는"} 옷`}
+                          className={`absolute top-1.5 left-1.5 rounded-full px-2 py-0.5
+                            text-[10px] font-medium text-paper
+                            ${clash ? "bg-accent/85" : "bg-ink/85"}`}
+                        >
+                          {clash ? "안 어울림" : "어울림"}
+                        </span>
+                      ) : null}
+                    </span>
                     <p
-                      className={`mt-2 truncate text-xs ${
-                        active ? "font-semibold" : "text-muted"
-                      }`}
+                      className={`mt-2 truncate text-xs ${active ? "font-semibold" : "text-muted"}`}
                     >
                       {item.name}
                     </p>
+                    {because.length > 0 ? (
+                      <p className="truncate text-[11px] text-muted">
+                        {because.join(" · ")}에 {clash ? "안 어울림" : "어울림"}
+                      </p>
+                    ) : null}
                   </button>
                 );
               })}
@@ -386,7 +448,11 @@ function SimilarHint({
       </div>
 
       {/* 화면에 보이는 것만 담는다. 그새 지운 옷 id 를 폼에 실으면 안 된다 */}
-      <button type="button" onClick={() => onUse(worn.map((item) => item.id))} className="btn-dark mt-5">
+      <button
+        type="button"
+        onClick={() => onUse(worn.map((item) => item.id))}
+        className="btn-dark mt-5"
+      >
         그날처럼 입기
       </button>
     </section>
