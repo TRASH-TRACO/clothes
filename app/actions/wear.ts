@@ -140,6 +140,43 @@ export async function saveWearLog(_prev: ActionState, formData: FormData): Promi
   redirect(`/calendar?m=${monthOf(date)}`);
 }
 
+/**
+ * **그날 체감만** 고친다.
+ *
+ * 달력에서 날짜를 누르면 그날 입은 옷이 뜨는데, 거기서 "추웠다" 하나 적으려고
+ * 수정 화면까지 들어가야 했다. 그 화면은 옷·지역·메모를 전부 다시 올리는
+ * 자리라, 한 칸 적자고 열기엔 과하다.
+ *
+ * 그래서 이 길은 **그 칸 하나만** 건드린다. 이미 있는 줄에만 쓰고, 없으면
+ * 아무 일도 안 한다 (옷을 고른 날에만 보여주므로 줄은 반드시 있다).
+ * 날씨·옷·지역은 손대지 않는다.
+ *
+ * 같은 값을 다시 누르면 지운다 (null).
+ */
+export async function setFelt(formData: FormData): Promise<void> {
+  const date = String(formData.get("worn_on") ?? "");
+  if (!isValidDate(date)) return;
+
+  const input = formData.get("felt");
+  const felt = isFelt(input) ? input : null;
+
+  const supabase = await createClient();
+  const user = await getUser();
+  if (!user) return;
+
+  const write = (value: string | null) =>
+    supabase.from("wear_logs").update({ felt: value }).eq("user_id", user.id).eq("worn_on", date);
+
+  let { error } = await write(felt);
+  // 다섯 칸을 아직 못 받는 DB (schema.sql 19번). 가까운 옛 값으로 눕힌다
+  if (error && isCheckViolation(error) && felt && felt in FELT_FALLBACK) {
+    ({ error } = await write(FELT_FALLBACK[felt as keyof typeof FELT_FALLBACK]));
+  }
+  if (error) return;
+
+  revalidatePath("/", "layout");
+}
+
 export async function deleteWearLog(formData: FormData) {
   const date = String(formData.get("worn_on") ?? "");
   if (!isValidDate(date)) return;

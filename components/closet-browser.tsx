@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useCallback, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { ColorDot } from "@/components/color-dot";
 import { ItemCard } from "@/components/item-card";
@@ -10,6 +10,18 @@ import { CATEGORY_META, SLOT_ORDER, isCategory, kindsOf } from "@/lib/categories
 import type { Item } from "@/lib/types";
 
 type Props = { items: Item[] };
+
+/**
+ * 한 번에 그릴 칸 수. 바닥에 닿으면 이만큼씩 더 그린다.
+ *
+ * 옷을 다 받아 두는 건 그대로다 (거르기는 화면에서 한다). 문제는 **그리는
+ * 쪽**이었다 — 옷이 늘수록 첫 화면에서 수백 칸을 한꺼번에 세우고 그만큼
+ * 사진 요청이 한 번에 나갔다. 정작 보이는 건 네댓 칸이다.
+ *
+ * 24는 가장 넓은 화면(4열)에서 여섯 줄이라, 바닥에 닿기 한참 전에 다음
+ * 묶음이 들어온다.
+ */
+const PAGE = 24;
 
 /**
  * 옷장 목록과 필터.
@@ -49,10 +61,7 @@ export function ClosetBrowser({ items }: Props) {
     () => items.filter((item) => Boolean(item.archived_at) === archived),
     [items, archived],
   );
-  const archivedCount = useMemo(
-    () => items.filter((item) => item.archived_at).length,
-    [items],
-  );
+  const archivedCount = useMemo(() => items.filter((item) => item.archived_at).length, [items]);
 
   const counts = useMemo(() => {
     const map = new Map<string, number>();
@@ -83,6 +92,8 @@ export function ClosetBrowser({ items }: Props) {
     return [...map.values()].sort((a, b) => b.count - a.count);
   }, [pool]);
 
+  const moreRef = useRef<HTMLDivElement>(null);
+
   const shown = useMemo(() => {
     const term = q.trim().toLowerCase();
     const list = pool.filter((item) => {
@@ -99,6 +110,36 @@ export function ClosetBrowser({ items }: Props) {
       ? [...list].sort((a, b) => a.name.localeCompare(b.name))
       : [...list].sort((a, b) => b.created_at.localeCompare(a.created_at));
   }, [pool, category, kind, color, q, sort]);
+
+  /**
+   * 지금까지 그린 칸 수. **조건이 바뀌면 처음부터 다시 센다.**
+   *
+   * 조건을 열쇠로 같이 들고 있어서, 칩을 누르면 `drawn` 이 저절로 PAGE 로
+   * 돌아간다 (효과 안에서 되돌릴 필요가 없다). 거르고 나서 맨 위로 올라가는데
+   * 그린 칸만 수백 개로 남아 있으면 뜻이 없다.
+   */
+  const filterKey = `${category}|${kind}|${color}|${q}|${sort}|${archived}`;
+  const [page, setPage] = useState({ key: filterKey, count: PAGE });
+  const drawn = page.key === filterKey ? page.count : PAGE;
+
+  useEffect(() => {
+    const node = moreRef.current;
+    if (!node) return;
+    const watcher = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((entry) => entry.isIntersecting)) return;
+        setPage((prev) => ({
+          key: filterKey,
+          count: (prev.key === filterKey ? prev.count : PAGE) + PAGE,
+        }));
+      },
+      // 바닥에 닿기 전에 미리 채운다. 닿고 나서 그리면 빈 화면이 한 번 보인다
+      { rootMargin: "600px 0px" },
+    );
+    watcher.observe(node);
+    return () => watcher.disconnect();
+    // drawn 이 바뀌면 다시 건다 — 한 번 보인 뒤로는 저절로 또 울리지 않는다
+  }, [filterKey, drawn]);
 
   return (
     <>
@@ -152,9 +193,7 @@ export function ClosetBrowser({ items }: Props) {
               key={slot}
               type="button"
               // 카테고리를 바꾸면 세분류는 푼다 (상의 세분류가 신발에 남으면 안 된다)
-              onClick={() =>
-                apply({ category: category === slot ? null : slot, kind: null })
-              }
+              onClick={() => apply({ category: category === slot ? null : slot, kind: null })}
               className={`chip ${category === slot ? "chip-active" : ""}`}
             >
               {CATEGORY_META[slot].label}
@@ -235,11 +274,16 @@ export function ClosetBrowser({ items }: Props) {
             )}
           </div>
         ) : (
-          <div className="grid grid-cols-2 gap-x-4 gap-y-10 sm:grid-cols-3 lg:grid-cols-4">
-            {shown.map((item, index) => (
-              <ItemCard key={item.id} item={item} priority={index < 4} />
-            ))}
-          </div>
+          <>
+            <div className="grid grid-cols-2 gap-x-4 gap-y-10 sm:grid-cols-3 lg:grid-cols-4">
+              {shown.slice(0, drawn).map((item, index) => (
+                <ItemCard key={item.id} item={item} priority={index < 4} />
+              ))}
+            </div>
+            {/* 여기가 보이면 다음 묶음을 그린다. 아래쪽에 여유를 둬서 바닥에
+                닿기 전에 채워지게 한다 (rootMargin) */}
+            {drawn < shown.length ? <div ref={moreRef} aria-hidden className="h-24" /> : null}
+          </>
         )}
       </div>
     </>

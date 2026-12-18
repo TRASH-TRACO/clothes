@@ -12,7 +12,7 @@ import {
 } from "react";
 
 import { useClosetData } from "@/components/closet-data";
-import { FeltGlyph } from "@/components/feedback-glyph";
+import { FeltQuick } from "@/components/felt-quick";
 import { ItemPhoto } from "@/components/item-photo";
 import { OutfitPhoto } from "@/components/outfit-photo";
 import { WearForm } from "@/components/wear-form";
@@ -21,7 +21,6 @@ import { CATEGORY_META } from "@/lib/categories";
 import { dayLabel, seoulToday } from "@/lib/calendar";
 import { lockScroll } from "@/lib/scroll-lock";
 import { advice, swing } from "@/lib/day-parts";
-import { FELT_LABELS } from "@/lib/feedback";
 import { outfitKey } from "@/lib/outfit-key";
 import { outfitTitle } from "@/lib/outfit-title";
 import { isPlace, placeKey, roundPlace, type Place } from "@/lib/places";
@@ -169,9 +168,12 @@ export function DayPanel({
   const startEditing = useCallback(() => setEditing(true), []);
 
   // 끌다가 화면이 닫히면 예약해 둔 그리기를 치운다
-  useEffect(() => () => {
-    if (paintRef.current) cancelAnimationFrame(paintRef.current);
-  }, []);
+  useEffect(
+    () => () => {
+      if (paintRef.current) cancelAnimationFrame(paintRef.current);
+    },
+    [],
+  );
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
@@ -247,11 +249,7 @@ export function DayPanel({
                 {day.place.name}
                 {/* 적어 둔 지역이 지금 기본 지역과 다를 수 있다 (기록은 그때 지역으로 굳는다).
                     지금 기본 지역을 그대로 붙이면 거짓말이 되므로 나눠서 적는다 */}
-                {pinned
-                  ? ""
-                  : placeKey(day.place) === placeKey(basePlace)
-                    ? " (기본)"
-                    : " (기록)"}
+                {pinned ? "" : placeKey(day.place) === placeKey(basePlace) ? " (기본)" : " (기록)"}
               </p>
             ) : (
               <p className="mt-2 text-sm text-muted">이 날짜의 날씨는 남아 있지 않습니다.</p>
@@ -269,7 +267,13 @@ export function DayPanel({
             aria-label="닫기"
             className="-mr-2 -mt-2 shrink-0 rounded-full p-2 text-muted hover:text-ink"
           >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} className="h-5 w-5">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={1.6}
+              className="h-5 w-5"
+            >
               <path d="M6 6l12 12M18 6L6 18" strokeLinecap="round" />
             </svg>
           </button>
@@ -324,9 +328,7 @@ function DayPartsLine({ day }: { day: RecordedDay }) {
           </span>
         ))}
       {tip ? (
-        <span className="rounded-full bg-mist px-2.5 py-1 text-xs font-semibold">
-          {tip.text}
-        </span>
+        <span className="rounded-full bg-mist px-2.5 py-1 text-xs font-semibold">{tip.text}</span>
       ) : null}
     </div>
   );
@@ -425,12 +427,11 @@ function DayView({
 
   return (
     <div className="pt-6">
-      {log.felt ? (
-        <p className="inline-flex items-center gap-2 rounded-full bg-mist px-4 py-2 text-sm font-medium">
-          <FeltGlyph value={log.felt} className="text-lg" />
-          {FELT_LABELS[log.felt]}
-        </p>
-      ) : null}
+      {/*
+        옷을 고른 날에만 띄운다. 아직 아무것도 안 적은 날은 이 화면 자체가
+        수정 폼이라 거기에 이미 있다.
+      */}
+      {log.items.length > 0 ? <FeltQuick date={log.worn_on} value={log.felt} /> : null}
 
       {/* 코디를 골라 적은 날이면 그 코디를, 아니면 같은 조합으로 저장해 둔 코디를.
           둘을 나눠 적는다 — 앞은 "이 코디를 보고 입었다", 뒤는 "입고 보니 그 조합이

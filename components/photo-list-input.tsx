@@ -1,10 +1,11 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 
 import { PhotoCropper } from "@/components/photo-cropper";
 import { SENT, SENT_FIELD } from "@/lib/form-guard";
+import { moveTo, stepTo } from "@/lib/reorder";
 import { createClient } from "@/lib/supabase/client";
 import { PHOTO_BUCKET, photoUrl } from "@/lib/supabase/env";
 
@@ -29,13 +30,7 @@ const MAX = 8;
  * 옷 사진 여러 장.
  * 첫 장이 대표 사진이고, 목록·카드에는 그것만 보인다.
  */
-export function PhotoListInput({
-  userId,
-  defaultPaths = [],
-  aspect = 1,
-  onChange,
-  onBusy,
-}: Props) {
+export function PhotoListInput({ userId, defaultPaths = [], aspect = 1, onChange, onBusy }: Props) {
   const [paths, setPaths] = useState<string[]>(defaultPaths);
   const [pending, setPending] = useState<File | null>(null);
   const [status, setStatus] = useState<"idle" | "uploading" | "error">("idle");
@@ -77,6 +72,68 @@ export function PhotoListInput({
 
   function makeCover(path: string) {
     update([path, ...paths.filter((value) => value !== path)]);
+  }
+
+  /**
+   * 끌어서 순서 바꾸기.
+   *
+   * "대표로" 단추 하나로는 **둘째와 셋째를 맞바꿀 수가 없었다.** 순서가 곧
+   * 뜻인데(첫 장이 대표, 상세에서 넘겨 보는 차례) 바꿀 길이 반쪽이었다.
+   *
+   * HTML5 drag 이벤트는 안 쓴다 — 아이폰 사파리에서 안 먹는다. 포인터
+   * 이벤트로 직접 받는다. **손잡이에서만** 시작하게 하고 (`touch-action: none`),
+   * 나머지 자리는 그대로 두어 사진 위에서 손가락을 움직이면 화면이 평소처럼
+   * 스크롤된다.
+   */
+  const [dragging, setDragging] = useState<number | null>(null);
+
+  /** 손가락·커서 밑에 있는 칸 번호. 캡처 중에도 진짜 밑에 있는 것을 돌려준다 */
+  function indexUnder(x: number, y: number): number | null {
+    const found = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-photo-index]");
+    if (!found) return null;
+    const index = Number(found.dataset.photoIndex);
+    return Number.isInteger(index) ? index : null;
+  }
+
+  function startDrag(event: ReactPointerEvent<HTMLElement>, index: number) {
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    setDragging(index);
+  }
+
+  function onDragMove(event: ReactPointerEvent<HTMLElement>) {
+    if (dragging === null) return;
+    const over = indexUnder(event.clientX, event.clientY);
+    if (over === null) return;
+    const next = moveTo(paths, dragging, over);
+    // 안 움직였으면 받은 배열이 그대로 온다 (lib/reorder.ts)
+    if (next === paths) return;
+    update([...next]);
+    setDragging(over);
+  }
+
+  function endDrag(event: ReactPointerEvent<HTMLElement>) {
+    if (dragging === null) return;
+    event.currentTarget.releasePointerCapture?.(event.pointerId);
+    setDragging(null);
+  }
+
+  /** 손잡이에 손을 얹고 ←/→ 로도 옮긴다. 손이 안 되는 사람도 바꿀 수 있어야 한다 */
+  function onHandleKey(event: React.KeyboardEvent<HTMLElement>, index: number) {
+    const by = event.key === "ArrowLeft" ? -1 : event.key === "ArrowRight" ? 1 : 0;
+    if (by === 0) return;
+    event.preventDefault();
+    const to = stepTo(paths.length, index, by);
+    const next = moveTo(paths, index, to);
+    if (next === paths) return;
+    update([...next]);
+    // 옮긴 칸의 손잡이로 초점을 따라 옮긴다. 안 그러면 한 번 누르고 끝난다
+    requestAnimationFrame(() => {
+      document
+        .querySelector<HTMLElement>(`[data-photo-index="${to}"] [data-photo-handle]`)
+        ?.focus();
+    });
   }
 
   function remove(path: string) {
@@ -125,7 +182,16 @@ export function PhotoListInput({
 
       <div className="grid grid-cols-3 gap-2">
         {paths.map((path, index) => (
-          <div key={path} className="group relative">
+          <div
+            key={path}
+            data-photo-index={index}
+            onPointerMove={onDragMove}
+            onPointerUp={endDrag}
+            onPointerCancel={endDrag}
+            className={`group relative transition-opacity ${
+              dragging === index ? "opacity-50" : ""
+            }`}
+          >
             <div className="surface relative" style={{ aspectRatio: String(aspect) }}>
               <Image
                 src={photoUrl(path)!}
@@ -139,6 +205,33 @@ export function PhotoListInput({
                 <span className="absolute left-2 top-2 rounded-full bg-ink px-2 py-1 text-[10px] font-semibold text-paper">
                   대표
                 </span>
+              ) : null}
+
+              {/* 끄는 손잡이. 여기만 touch-action 을 끈다 — 사진 위에서는 평소처럼
+                  화면이 스크롤돼야 한다 */}
+              {paths.length > 1 ? (
+                <button
+                  type="button"
+                  data-photo-handle
+                  aria-label={`${index + 1}번째 사진 순서 옮기기`}
+                  title="끌어서 순서 바꾸기 (←/→ 로도 됩니다)"
+                  onPointerDown={(event) => startDrag(event, index)}
+                  onKeyDown={(event) => onHandleKey(event, index)}
+                  className="absolute right-1.5 top-1.5 cursor-grab touch-none rounded-full
+                    bg-paper/85 px-2 py-1 text-ink shadow-sm backdrop-blur-sm
+                    active:cursor-grabbing"
+                >
+                  <svg viewBox="0 0 16 16" aria-hidden="true" className="h-3.5 w-3.5">
+                    <g fill="currentColor">
+                      <circle cx="6" cy="3.5" r="1.3" />
+                      <circle cx="10" cy="3.5" r="1.3" />
+                      <circle cx="6" cy="8" r="1.3" />
+                      <circle cx="10" cy="8" r="1.3" />
+                      <circle cx="6" cy="12.5" r="1.3" />
+                      <circle cx="10" cy="12.5" r="1.3" />
+                    </g>
+                  </svg>
+                </button>
               ) : null}
             </div>
 
@@ -204,6 +297,7 @@ export function PhotoListInput({
 
       <p className="mt-3 text-xs text-muted">
         최대 {MAX}장. 첫 장이 목록에 보이는 대표 사진입니다.
+        {paths.length > 1 ? " 오른쪽 위 손잡이를 끌면 순서가 바뀝니다." : ""}
       </p>
       {status === "error" ? <p className="mt-2 text-sm text-accent">{error}</p> : null}
     </div>

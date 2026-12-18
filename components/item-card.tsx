@@ -1,9 +1,10 @@
 import { WarmLink } from "@/components/warm-link";
 
 import { ColorDot } from "@/components/color-dot";
-import { ItemPhoto } from "@/components/item-photo";
+import { ItemPhotos } from "@/components/item-photos";
 import { CATEGORY_META, formatMeasurements, measurementFields } from "@/lib/categories";
 import { FIT_SHORT, PART_FIT_SHORT, readPartFits } from "@/lib/feedback";
+import { itemPhotos } from "@/lib/photos";
 import type { Item } from "@/lib/types";
 
 /** 목록 한 칸에 부위별 사이즈감을 몇 개까지 적을지. 넘으면 "+N" */
@@ -21,13 +22,14 @@ export function ItemCard({ item, priority }: { item: Item; priority?: boolean })
   return (
     <WarmLink href={`/closet/${item.id}`} className="group block">
       <div className="relative">
-        <ItemPhoto
-          path={item.photo_path}
+        {/* 올려 둔 사진을 **여기서 다 넘겨 본다.** 예전에는 대표 한 장만 보여서
+            뒷모습 하나 보려고 한 벌씩 눌러 들어갔다 나와야 했다. */}
+        <ItemPhotos
+          paths={itemPhotos(item)}
           alt={item.name}
           category={item.category}
           priority={priority}
           className={`aspect-square rounded-xl ${item.archived_at ? "opacity-55" : ""}`}
-          sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
         />
         {/* 목록에서 숫자를 다 늘어놓아 봐야 안 읽는다. 적어 뒀다는 것만 알면 되고,
             값은 상세나 실측 비교에서 본다 (자세한 값은 title 에 남긴다).
