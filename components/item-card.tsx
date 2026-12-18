@@ -19,12 +19,22 @@ export function ItemCard({ item, priority }: { item: Item; priority?: boolean })
     .filter((field) => notes[field.key])
     .map((field) => `${field.label} ${PART_FIT_SHORT[notes[field.key]]}`);
 
+  const href = `/closet/${item.id}`;
+
   return (
-    <WarmLink href={`/closet/${item.id}`} className="group block">
+    /*
+      **칸 전체를 링크로 감싸지 않는다.** 그렇게 하면 가로로 미는 사진 칸이
+      링크 **안**에 들어가는데, 아이폰 사파리는 링크 위에서 시작한 끌기를
+      링크를 집어 드는 몸짓으로 먼저 봐서 사진이 안 넘어갔다.
+      사진 쪽은 밀대가 링크를 품고(components/item-photos.tsx), 글자 줄은
+      따로 링크로 감싼다. 밑줄을 같이 긋기 위한 group 만 바깥에 남는다.
+    */
+    <div className="group block">
       <div className="relative">
         {/* 올려 둔 사진을 **여기서 다 넘겨 본다.** 예전에는 대표 한 장만 보여서
             뒷모습 하나 보려고 한 벌씩 눌러 들어갔다 나와야 했다. */}
         <ItemPhotos
+          href={href}
           paths={itemPhotos(item)}
           alt={item.name}
           category={item.category}
@@ -37,15 +47,16 @@ export function ItemCard({ item, priority }: { item: Item; priority?: boolean })
         {measurements ? (
           <span
             title={measurements}
-            className="absolute right-2 top-2 rounded-full bg-paper/90 px-2 py-1 text-[10px]
-              font-medium text-ink shadow-sm backdrop-blur-sm"
+            /* 사진 위에 얹힌 표라 누름을 먹으면 안 된다. 밑의 사진(=링크)으로 보낸다 */
+            className="pointer-events-none absolute right-2 top-2 rounded-full bg-paper/90 px-2
+              py-1 text-[10px] font-medium text-ink shadow-sm backdrop-blur-sm"
           >
             📏 실측
           </span>
         ) : null}
       </div>
 
-      <div className="mt-3 space-y-1">
+      <WarmLink href={href} className="mt-3 block space-y-1">
         <p className="text-xs uppercase tracking-[0.12em] text-muted">
           {CATEGORY_META[item.category].label}
           {item.subcategory ? ` · ${item.subcategory}` : ""}
@@ -77,7 +88,7 @@ export function ItemCard({ item, priority }: { item: Item; priority?: boolean })
             ) : null}
           </p>
         ) : null}
-      </div>
-    </WarmLink>
+      </WarmLink>
+    </div>
   );
 }

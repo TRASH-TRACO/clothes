@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { useRef, useState } from "react";
 
+import { WarmLink } from "@/components/warm-link";
 import { CATEGORY_META, type Category } from "@/lib/categories";
 import { photoUrl } from "@/lib/supabase/env";
 
@@ -10,6 +11,10 @@ type Props = {
   paths: string[];
   alt: string;
   category: Category;
+  /**
+   * 눌렀을 때 갈 곳. **링크가 이 안에 있다** — 바깥에 두면 안 된다 (아래).
+   */
+  href?: string;
   className?: string;
   /** 첫 화면에 보이는 몇 칸만. 나머지는 스크롤해서 올 때 받는다 */
   priority?: boolean;
@@ -21,8 +26,16 @@ type Props = {
  * 예전에는 대표 한 장만 보였다. 여러 장 올려 둔 옷도 목록에서는 앞모습뿐이라,
  * 뒷모습이나 디테일을 보려면 한 벌씩 눌러 들어갔다 나와야 했다.
  *
- * 칸 전체가 상세로 가는 링크 안에 있다. 옆으로 미는 건 스크롤이라 링크를
- * 누른 것으로 치지 않지만, 점은 링크 위에 얹힌 단추라 눌림을 가로채야 한다.
+ * **링크를 밀대 안에 둔다. 밀대를 링크 안에 두면 안 된다.**
+ *
+ * 처음에는 칸 전체를 `<a>` 로 감싸고 그 안에 가로 밀대를 뒀다. 크롬에서는
+ * 멀쩡히 밀렸는데 아이폰 사파리에서는 안 넘어갔다 — 링크 위에서 시작한 끌기를
+ * 사파리가 링크를 집어 드는 몸짓으로 먼저 보기 때문이다. 뒤집으면 평범한
+ * 모양이 된다: 가로로 미는 칸 안에 링크가 여럿 들어 있는 것, 가로 목록이면
+ * 어디나 그렇게 생겼다.
+ *
+ * 그래서 **사진 한 장 한 장이 링크다.** 미는 중에 손을 떼도 브라우저가 그
+ * 누름을 삼키므로 엉뚱한 데로 안 간다. 점은 링크 바깥(밀대 위)에 있다.
  *
  * **받는 시점**이 이 파일의 절반이다.
  *
@@ -37,18 +50,27 @@ type Props = {
  *
  * 한 번 받은 사진은 서비스 워커가 들고 있어 다음부터는 안 받는다 (public/sw.js).
  */
-export function ItemPhotos({ paths, alt, category, className = "", priority }: Props) {
+export function ItemPhotos({ paths, alt, category, href, className = "", priority }: Props) {
   const trackRef = useRef<HTMLDivElement>(null);
   const [current, setCurrent] = useState(0);
   /** 둘째 장부터 붙였는지. 손이 닿기 전에는 안 받는다 */
   const [woken, setWoken] = useState(false);
 
   if (paths.length === 0) {
+    const blank = (
+      <div className="flex h-full w-full items-center justify-center overflow-hidden px-1">
+        <span className="display text-2xl text-line">{CATEGORY_META[category].en}</span>
+      </div>
+    );
     return (
       <div className={`relative overflow-hidden bg-mist ${className}`}>
-        <div className="flex h-full w-full items-center justify-center overflow-hidden px-1">
-          <span className="display text-2xl text-line">{CATEGORY_META[category].en}</span>
-        </div>
+        {href ? (
+          <WarmLink href={href} className="block h-full w-full">
+            {blank}
+          </WarmLink>
+        ) : (
+          blank
+        )}
       </div>
     );
   }
@@ -70,9 +92,9 @@ export function ItemPhotos({ paths, alt, category, className = "", priority }: P
         }}
         className="no-scrollbar flex h-full snap-x snap-mandatory overflow-x-auto"
       >
-        {paths.map((path, index) => (
-          <div key={path} className="relative h-full w-full shrink-0 snap-center">
-            {index === 0 || woken ? (
+        {paths.map((path, index) => {
+          const picture =
+            index === 0 || woken ? (
               <Image
                 src={photoUrl(path)!}
                 alt={paths.length > 1 ? `${alt} ${index + 1}/${paths.length}` : alt}
@@ -85,9 +107,22 @@ export function ItemPhotos({ paths, alt, category, className = "", priority }: P
                 draggable={false}
                 className="object-cover"
               />
-            ) : null}
-          </div>
-        ))}
+            ) : null;
+
+          return (
+            <div key={path} className="relative h-full w-full shrink-0 snap-center">
+              {href ? (
+                /* 길게 누르면 사파리가 링크 미리보기를 띄우며 끌기를 가로챈다.
+                   -webkit-touch-callout 을 끄면 미는 몸짓이 밀대로 간다 */
+                <WarmLink href={href} className="block h-full w-full [-webkit-touch-callout:none]">
+                  {picture}
+                </WarmLink>
+              ) : (
+                picture
+              )}
+            </div>
+          );
+        })}
       </div>
 
       {paths.length > 1 ? (
@@ -107,10 +142,7 @@ export function ItemPhotos({ paths, alt, category, className = "", priority }: P
                 type="button"
                 aria-label={`${index + 1}번째 사진`}
                 aria-current={index === shown}
-                onClick={(event) => {
-                  // 칸 전체가 상세로 가는 링크다. 점은 그 안에서 눌림을 가로챈다
-                  event.preventDefault();
-                  event.stopPropagation();
+                onClick={() => {
                   wake();
                   const track = trackRef.current;
                   track?.scrollTo({ left: track.clientWidth * index, behavior: "smooth" });
