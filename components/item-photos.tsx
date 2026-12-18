@@ -91,25 +91,38 @@ export function ItemPhotos({ paths, alt, category, className = "", priority }: P
       </div>
 
       {paths.length > 1 ? (
-        <div className="pointer-events-none absolute inset-x-0 bottom-2 flex justify-center gap-1.5">
-          {paths.map((path, index) => (
-            <button
-              key={path}
-              type="button"
-              aria-label={`${index + 1}번째 사진`}
-              aria-current={index === shown}
-              onClick={(event) => {
-                // 칸 전체가 상세로 가는 링크다. 점은 그 안에서 눌림을 가로챈다
-                event.preventDefault();
-                event.stopPropagation();
-                wake();
-                const track = trackRef.current;
-                track?.scrollTo({ left: track.clientWidth * index, behavior: "smooth" });
-              }}
-              className={`pointer-events-auto h-1.5 w-1.5 rounded-full shadow-sm transition-colors
-                ${index === shown ? "bg-paper" : "bg-paper/50"}`}
-            />
-          ))}
+        /*
+          **점을 깔개 위에 얹는다.** 흰 점만 두면 상품 사진처럼 바탕이 밝은
+          사진에서 거의 안 보인다 (옷 사진은 대개 흰 배경이다). 어두운 깔개를
+          깔면 밝은 사진에서도 어두운 사진에서도 같은 정도로 읽힌다.
+        */
+        <div className="pointer-events-none absolute inset-x-0 bottom-2 flex justify-center">
+          <span
+            className="pointer-events-auto flex items-center gap-1.5 rounded-full bg-ink/45
+              px-2 py-1.5 backdrop-blur-[2px]"
+          >
+            {paths.map((path, index) => (
+              <button
+                key={path}
+                type="button"
+                aria-label={`${index + 1}번째 사진`}
+                aria-current={index === shown}
+                onClick={(event) => {
+                  // 칸 전체가 상세로 가는 링크다. 점은 그 안에서 눌림을 가로챈다
+                  event.preventDefault();
+                  event.stopPropagation();
+                  wake();
+                  const track = trackRef.current;
+                  track?.scrollTo({ left: track.clientWidth * index, behavior: "smooth" });
+                }}
+                /* 보이는 건 점만 하고, 누르는 자리는 손가락만 하게 넓힌다
+                   (before 로 넓혀서 깔개 크기는 그대로 둔다) */
+                className={`relative block h-1.5 w-1.5 rounded-full transition-colors
+                  before:absolute before:-inset-[7px] before:content-['']
+                  ${index === shown ? "bg-paper" : "bg-paper/55"}`}
+              />
+            ))}
+          </span>
         </div>
       ) : null}
     </div>
